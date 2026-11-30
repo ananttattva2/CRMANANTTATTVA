@@ -60,7 +60,7 @@ const ProformaInvoiceSchema = new mongoose.Schema({
   scopeOfWork: { type: [String], default: [] },
   fullSubtotal: { type: Number, default: 0 },
   paymentPercentage: { type: Number, min: 0.01, max: 100, default: 100 },
-  paymentStage: { type: String, enum: ['advance', 'later'], default: 'advance' },
+  paymentStage: { type: String, enum: ['advance', 'later', 'complete'], default: 'advance' },
   subtotal: { type: Number, default: 0 },
   gstRate: { type: Number, default: 18 },
   gstAmount: { type: Number, default: 0 },

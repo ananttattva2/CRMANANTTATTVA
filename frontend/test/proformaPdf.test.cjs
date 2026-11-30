@@ -153,9 +153,9 @@ test('EPR Credit PI matches reference kilograms, rate, category and preceding cr
   assert.match(content, /FOR EPR EOL CREDIT AR 25-26/);
   assert.match(content, /CATEGORY-I/);
   const shifted = build({ ...row, items: [{ ...row.items[0], annualReturnEprCreditYears: ['2026-27'], servicesOffered: 'Category 2 - Recycling' }] }).output();
-  assert.match(shifted, /FOR EPR RECYCLING CREDIT AR 25-26/);
+  assert.match(shifted, /FOR EPR RECYCLING CREDIT AR 26-27/);
   assert.match(shifted, /CATEGORY-II/);
-  assert.doesNotMatch(shifted, /AR 26-27|2026-27/);
+  assert.doesNotMatch(shifted, /AR 25-26/);
   assert.match(content, /999422/);
   assert.doesNotMatch(content, /998311|2026-27|1,200.00/);
   assert.match(content, /8,19,600.00/);
@@ -173,4 +173,13 @@ test('Consultancy and AMC descriptions print their own SAC codes, including save
   assert.match(amc, /999422/); assert.doesNotMatch(amc, /998311/);
   const mixed = build({ ...sample, items: [{ businessCategory: 'EPR Consultancy', unit: 1, basicAmount: 10000 }, { businessCategory: 'EPR Credit', unit: 1, basicAmount: 5000 }] });
   const content = mixed.output(); assert.match(content, /998311/); assert.match(content, /999422/); assert.match(content, /998311 \/ 999422/); assert.match(content, /17,700.00/); assert.equal(mixed.getNumberOfPages(), 1);
+});
+
+
+test('PI preserves 2025-26 when the credit year equals the financial year and labels full payment', async () => {
+  const build = await renderer();
+  const content = build({ ...sample, paymentPercentage: 100, paymentStage: 'advance', items: [{ businessCategory: 'EPR Credit', serviceCategory: 'EPR - Plastic Waste', servicesOffered: 'Category 1 - Recycling', financialYear: '2025-26', servicesForYear: '2024-25', annualReturnEprCreditYears: ['2025-26'], unit: '31', basicAmount: 37200 }] }).output();
+  assert.match(content, /FOR EPR RECYCLING CREDIT AR 25-26/);
+  assert.doesNotMatch(content, /AR 24-25/);
+  assert.match(content, /Complete Payment/);
 });

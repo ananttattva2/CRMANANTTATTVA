@@ -67,7 +67,7 @@ export function buildInvoicePdf(row) {
   const intraState = gstCode === '27'
   const buyerState = [lead.state, /^\d{2}$/.test(gstCode) && 'Code : ' + gstCode].filter(Boolean).join(', ')
   const percentage = row.paymentPercentage ?? 100
-  const paymentLabel = `${row.paymentStage === 'later' ? 'Second Payment - Later' : 'First Payment - Advance'} (${percentage}%)`
+  const paymentLabel = `${percentage === 100 ? 'Complete Payment' : row.paymentStage === 'later' ? 'Second Payment - Later' : 'First Payment - Advance'} (${percentage}%)`
   function party(label, name, address, gst, state, y, h) {
     box(left, y, split - left, h)
     text(label, left + 3, y + 8, { size: 7 })
@@ -141,9 +141,7 @@ export function buildInvoicePdf(row) {
     const serviceYearLines = serviceYears.filter(Boolean).flatMap((value) => pdf.splitTextToSize(String(value), 292))
     const offeredLines = offered ? pdf.splitTextToSize(`FOR ${offered}${subApplicantType ? ' - ' + subApplicantType : ''}`, 292) : []
     const credit = businessCategoryKey === 'eprcredit'
-    const yearBefore = value => { const match = String(value || '').match(/^(\d{4})-(\d{2})$/); return match ? String(Number(match[1]) - 1) + '-' + String(Number(match[1])).slice(-2) : String(value || '') }
-    const basisYear = item.financialYear || item.servicesForYear
-    const invoiceCreditYears = (creditYears.length ? creditYears : [basisYear]).filter(Boolean).map(value => value === basisYear ? yearBefore(value) : value)
+    const invoiceCreditYears = (creditYears.length ? creditYears : [item.servicesForYear || item.financialYear]).filter(Boolean)
     const categoryMatch = offered.match(/category[\s–—-]*(IV|III|II|I|[1-4])\b/i)
     const categoryNumber = categoryMatch ? ({ 1: 'I', 2: 'II', 3: 'III', 4: 'IV' }[categoryMatch[1]] || categoryMatch[1].toUpperCase()) : ''
     const creditTitle = specialService + (categoryNumber ? 'CATEGORY-' + categoryNumber : '')

@@ -11,7 +11,7 @@ const { resolveCrmRelationships } = require('../services/crmRelationships');
 const { getVisibleUserScope } = require('../utils/visibilityScope');
 
 const text = (value) => String(value || '').trim();
-const creditServiceYears = item => { const basis = item.financialYear || item.servicesForYear; return (item.annualReturnEprCreditYears?.length ? item.annualReturnEprCreditYears : [basis]).filter(Boolean).map(value => { const match = String(value).match(/^(\d{4})-(\d{2})$/); return value === basis && match ? String(Number(match[1]) - 1) + '-' + match[1].slice(-2) : value; }).join(', '); };
+const creditServiceYears = item => [...new Set((item.annualReturnEprCreditYears?.length ? item.annualReturnEprCreditYears : [item.servicesForYear || item.financialYear]).map(text).filter(Boolean))].join(', ');
 const isCredit = item => String(item.businessCategory || '').toLowerCase().replace(/[^a-z0-9]/g, '') === 'eprcredit';
 const money = (value) => Number.isFinite(Number(value)) ? Math.round(Number(value) * 100) / 100 : 0;
 const mediaReference = (value) => {
@@ -81,7 +81,7 @@ function cleanPayload(body = {}) {
       ? String(item.transitionPeriod).trim()
       : 'No';
     return {
-      sourceItemIndex: Number.isInteger(item.sourceItemIndex) ? item.sourceItemIndex : undefined, assignedServiceId: text(item.assignedServiceId), serviceCategory: text(item.serviceCategory), servicesForYear: text(item.servicesForYear), financialYear: text(item.financialYear),
+      sourceItemIndex: Number.isInteger(item.sourceItemIndex) ? item.sourceItemIndex : undefined, assignedServiceId: text(item.assignedServiceId), serviceCategory: text(item.serviceCategory), servicesForYear: isCredit(item) ? creditServiceYears(item) : text(item.servicesForYear), financialYear: text(item.financialYear),
       validityPeriod: Math.max(1, Math.min(50, Number(item.validityPeriod) || 1)),
       servicePeriod: Math.max(1, Math.min(servicePeriodMax, Number(item.servicePeriod) || 1)),
       periodUnit,
@@ -101,7 +101,7 @@ function cleanPayload(body = {}) {
   const calculated = pricingMode === 'combined' ? combinedBasicAmount : individualTotal;
   const gstRate = 18;
   const paymentPercentage = body.paymentPercentage == null ? 100 : Number(body.paymentPercentage);
-  const paymentStage = body.paymentStage === 'later' ? 'later' : 'advance';
+  const paymentStage = paymentPercentage === 100 ? 'complete' : body.paymentStage === 'later' ? 'later' : 'advance';
   const subtotal = money(calculated * (Number.isFinite(paymentPercentage) ? paymentPercentage : 0) / 100);
   const gstAmount = money(subtotal * gstRate / 100);
   const grandTotal = money(subtotal + gstAmount);
@@ -142,6 +142,9 @@ exports.list = async (req, res) => {
       if (item.eprCreditRatePerKg == null) item.eprCreditRatePerKg = money(source.basicAmount);
       if (!item.financialYear) item.financialYear = source.financialYear || source.servicesForYear;
     }
+  }
+  for (const row of rows) for (const item of row.items || []) {
+    if (isCredit(item)) item.servicesForYear = creditServiceYears(item);
   }
   const missingGst = rows.filter(row => !row.historicalImport && !validGst(row.leadDetails?.gstNumber));
   if (missingGst.length) {

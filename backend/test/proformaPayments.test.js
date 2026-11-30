@@ -149,3 +149,12 @@ test('legacy service labels and stale IDs match only one closed applicant servic
     if (process.env.PROFORMA_PREVIEW_DIR) fs.writeFileSync(path.join(process.env.PROFORMA_PREVIEW_DIR, 'credit-no-po.pdf'), await invoicePdf({ ...payload, proformaNumber: 'ATPI/26-27/203' }));
   } finally { Quotation.findById = original.quote; Quotation.exists = original.exists; Lead.findById = original.lead; Invoice.find = original.invoices; }
 });
+
+
+test('100 percent uses Complete Payment and keeps explicitly selected EPR credit years', () => {
+  const payload = _test.cleanPayload({ paymentPercentage: 100, paymentStage: 'advance', items: [{ businessCategory: 'EPR Credit', financialYear: '2025-26', servicesForYear: '2024-25', annualReturnEprCreditYears: ['2025-26'], unit: '31', basicAmount: 37200 }] });
+  assert.equal(payload.paymentStage, 'complete');
+  assert.equal(payload.items[0].servicesForYear, '2025-26');
+  assert.deepEqual(payload.items[0].annualReturnEprCreditYears, ['2025-26']);
+  assert.equal(_test.cleanPayload({ paymentPercentage: 40, paymentStage: 'complete' }).paymentStage, 'advance');
+});

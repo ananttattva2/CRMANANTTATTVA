@@ -18,7 +18,7 @@ test('invoice page loads only eligible services and submits the selected payment
       let savedInvoices=[];
       export const readApiError=e=>e.message;export const storeSessionUser=user=>user;export const clearStoredSession=()=>{};
       export default {
-        get:async url=>({data:url==='/auth/me'?{user:{role:'superadmin',name:'Test'}}:url==='/quotations'?{quotations:[quote]}:url.includes('eligible-quotation')?{items:window.credit?[{...eligible,businessCategory:"EPR Credit",unit:"100",basicAmount:120000}]:window.noEligible?[]:[eligible],poYearRows:window.credit?[]:[{fy:'2026-27',poNumber:'AT/26-27/525',compliancePoFile:{name:'po.pdf',secureUrl:'https://example.test/po.pdf'},serviceCategory:['CLOSED SERVICE']}]}:{proformaInvoices:savedInvoices}}),
+        get:async url=>({data:url==='/auth/me'?{user:{role:'superadmin',name:'Test'}}:url==='/quotations'?{quotations:[quote]}:url.includes('eligible-quotation')?{items:window.credit?[{...eligible,businessCategory:"EPR Credit",unit:"100",basicAmount:120000,financialYear:"2025-26",servicesForYear:"2025-26",annualReturnEprCreditYears:["2025-26"]}]:window.noEligible?[]:[eligible],poYearRows:window.credit?[]:[{fy:'2026-27',poNumber:'AT/26-27/525',compliancePoFile:{name:'po.pdf',secureUrl:'https://example.test/po.pdf'},serviceCategory:['CLOSED SERVICE']}]}:{proformaInvoices:savedInvoices}}),
         post:async(url,body)=>{window.savedPayload=body;const row={...body,_id:'pi-created',proformaNumber:'PI-TEST'};savedInvoices=[row];return{data:{proformaInvoice:row}}},
         put:async(url,body)=>{window.updatedPayload=body;savedInvoices=savedInvoices.map(row=>({...row,...body}));return{data:{proformaInvoice:savedInvoices[0]}}}
       };
@@ -51,6 +51,12 @@ test('invoice page loads only eligible services and submits the selected payment
     assert.equal(await page.evaluate(() => [...document.querySelectorAll('input')].some(i => i.value === 'OPEN SERVICE')), false);
     assert.equal(await page.evaluate(() => document.body.textContent.includes('Invoice, Delivery & Bank Details')), false);
     assert.equal(await page.$$eval('[aria-label="Invoice pricing type"] button', buttons => buttons.length), 2);
+    await page.waitForFunction(() => [...document.querySelectorAll('select')].some(select => select.value === 'complete'));
+    assert.ok(await page.evaluate(() => document.body.textContent.includes('Complete Payment (100%)')));
+    await page.evaluate(() => { const input = [...document.querySelectorAll('input')].find(i => i.max === '100' && i.step === '0.01'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, '50'); input.dispatchEvent(new Event('input', { bubbles: true })); });
+    await page.waitForFunction(() => [...document.querySelectorAll('select')].some(select => select.value === 'advance'));
+    await page.evaluate(() => { const input = [...document.querySelectorAll('input')].find(i => i.max === '100' && i.step === '0.01'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; setter.call(input, '100'); input.dispatchEvent(new Event('input', { bubbles: true })); });
+    await page.waitForFunction(() => [...document.querySelectorAll('select')].some(select => select.value === 'complete'));
     await clickText('Combined Price');
     await page.waitForFunction(() => document.querySelector('[aria-label="Invoice pricing type"] button[aria-pressed="true"]')?.textContent.includes('Combined Price'));
     await page.evaluate(() => { const input = document.querySelector('input[placeholder="50000"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '125000'); input.dispatchEvent(new Event('input', { bubbles: true })); });
@@ -115,6 +121,7 @@ test('invoice page loads only eligible services and submits the selected payment
     assert.equal(Number(creditPayload.paymentPercentage), 70);
     assert.equal(creditPayload.paymentStage, 'later');
     assert.equal(creditPayload.items[0].unit, '100');
+    assert.equal(creditPayload.items[0].servicesForYear, '2025-26');
     assert.equal(creditPayload.items[0].basicAmount, 120000);
     assert.equal(creditPayload.grandTotal, 99120);
     await page.waitForFunction(() => document.body.textContent.includes('saved successfully'));
