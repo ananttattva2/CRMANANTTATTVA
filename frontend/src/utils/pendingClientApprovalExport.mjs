@@ -1,10 +1,11 @@
-export const CLIENT_APPROVAL_EXPORT_STATUSES = ['PENDING', 'PARTIALLY_APPROVED', 'APPROVED', 'REJECTED'];
+export const CLIENT_APPROVAL_EXPORT_STATUSES = ['PENDING', 'PARTIALLY_APPROVED', 'APPROVED', 'REJECTED', 'CHANGES_REQUIRED'];
 
 const STATUS_LABELS = {
   PENDING: 'Pending',
   PARTIALLY_APPROVED: 'Partially Approved',
   APPROVED: 'Approved',
-  REJECTED: 'Rejected'
+  REJECTED: 'Rejected',
+  CHANGES_REQUIRED: 'Return for Correction'
 };
 
 function text(value, fallback = '-') {
@@ -13,7 +14,9 @@ function text(value, fallback = '-') {
   return String(value ?? '').trim() || fallback;
 }
 
-function statusOf(row = {}) {
+export function clientApprovalStatus(row = {}) {
+  const status = String(row.approvalStatus || row.status || 'PENDING').trim().toUpperCase();
+  if (['PENDING', 'CHANGES_REQUIRED'].includes(status) && row.complianceReview?.status === 'CHANGES_REQUIRED') return 'CHANGES_REQUIRED';
   return String(row.approvalStatus || row.status || 'PENDING').trim().toUpperCase();
 }
 
@@ -31,15 +34,19 @@ function indiaDateTime(value) {
 export function buildPendingClientApprovalExportRows(clients = []) {
   const statusOrder = new Map(CLIENT_APPROVAL_EXPORT_STATUSES.map((status, index) => [status, index]));
   return clients
-    .filter((client) => statusOrder.has(statusOf(client)))
-    .sort((left, right) => (statusOrder.get(statusOf(left)) - statusOrder.get(statusOf(right)))
+    .filter((client) => statusOrder.has(clientApprovalStatus(client)))
+    .sort((left, right) => (statusOrder.get(clientApprovalStatus(left)) - statusOrder.get(clientApprovalStatus(right)))
       || text(left.clientName || left.companyName).localeCompare(text(right.clientName || right.companyName)))
     .map((client, index) => ({
       'Sr. No.': index + 1,
       'Client Name': text(client.clientName || client.companyName),
-      'Approval Status': STATUS_LABELS[statusOf(client)] || statusOf(client),
+      'Applicant Type': text(client.applicantType),
+      'Sub Applicant Type': text(client.subApplicantType || client.piboCategory),
+      'Application Type': text(client.applicationType || client.serviceOffered || client.servicesOffered),
+      'Decision Remarks': text(client.remarks || client.complianceReview?.finalRemarks),
+      'Approval Status': STATUS_LABELS[clientApprovalStatus(client)] || clientApprovalStatus(client),
       'Assigned Staff': text(client.assignedStaff || client.assignedStaffName),
-      'Decision By': text(client.decisionBy || client.actionBy) === '-' ? (statusOf(client) === 'PENDING' ? 'Awaiting decision' : 'Not recorded') : text(client.decisionBy || client.actionBy),
+      'Decision By': text(client.decisionBy || client.actionBy) === '-' ? (clientApprovalStatus(client) === 'PENDING' ? 'Awaiting decision' : 'Not recorded') : text(client.decisionBy || client.actionBy),
       'Service Offered': text(client.serviceOffered || client.servicesOffered),
       'Service Category': text(client.eprCategory || client.serviceCategory),
       'Request Date': [text(client.requestDate, ''), text(client.requestTime, '')].filter(Boolean).join(' ') || '-',
@@ -50,6 +57,6 @@ export function buildPendingClientApprovalExportRows(clients = []) {
 export function buildPendingClientApprovalSummary(clients = []) {
   return CLIENT_APPROVAL_EXPORT_STATUSES.map((status) => ({
     Status: STATUS_LABELS[status],
-    Count: clients.filter((client) => statusOf(client) === status).length
+    Count: clients.filter((client) => clientApprovalStatus(client) === status).length
   }));
 }

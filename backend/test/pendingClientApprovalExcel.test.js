@@ -45,5 +45,21 @@ test('Pending Clients Excel includes every approval status, assigned staff, and 
   assert.deepEqual(rows.map((row) => row['Service Offered']), ['Registration', 'Annual Return', 'EPR Audit', 'Consulting']);
   assert.equal(rows[0]['Decision By'], 'Awaiting decision');
   assert.equal(rows[1]['Decision By'], 'Compliance A');
-  assert.deepEqual(buildPendingClientApprovalSummary(clients).map((row) => row.Count), [1, 1, 1, 1]);
+  assert.deepEqual(buildPendingClientApprovalSummary(clients).map((row) => row.Count), [1, 1, 1, 1, 0]);
+});
+
+
+test('returned applications have a separate status and export applicant metadata until resubmission', async () => {
+  const { clientApprovalStatus, buildPendingClientApprovalExportRows, buildPendingClientApprovalSummary } = await import('../../frontend/src/utils/pendingClientApprovalExport.mjs');
+  const returned = { clientName: 'Returned Co', approvalStatus: 'PENDING', applicantType: 'PIBO', subApplicantType: 'Brand Owner', applicationType: 'Annual Return Filling', complianceReview: { status: 'CHANGES_REQUIRED', finalRemarks: 'Correct company name' } };
+  assert.equal(clientApprovalStatus(returned), 'CHANGES_REQUIRED');
+  const [row] = buildPendingClientApprovalExportRows([returned]);
+  assert.equal(row['Approval Status'], 'Return for Correction');
+  assert.equal(row['Applicant Type'], 'PIBO');
+  assert.equal(row['Sub Applicant Type'], 'Brand Owner');
+  assert.equal(row['Application Type'], 'Annual Return Filling');
+  assert.equal(row['Decision Remarks'], 'Correct company name');
+  assert.deepEqual(buildPendingClientApprovalSummary([returned]).map(row => row.Count), [0, 0, 0, 0, 1]);
+  assert.equal(clientApprovalStatus({ ...returned, complianceReview: { status: 'PENDING' } }), 'PENDING');
+  assert.equal(clientApprovalStatus({ ...returned, approvalStatus: 'APPROVED' }), 'APPROVED');
 });

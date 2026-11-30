@@ -861,7 +861,7 @@ function applyApprovalDecisionToClientData(existingData = {}, status, source, us
 function mergePendingClients(localRows, incomingRows) {
   const merged = [];
   const indexByKey = new Map();
-  const displayFields = ['serviceOffered', 'assignedStaff'];
+  const displayFields = ['serviceOffered', 'assignedStaff', 'applicantType', 'subApplicantType', 'applicationType'];
 
   [...incomingRows, ...localRows].forEach((row) => {
     const key = getPendingClientKey(row);
@@ -1097,7 +1097,14 @@ function pendingClientDisplayContext(client = {}, userNames = new Map()) {
     || assignment.serviceName
     || ''
   ).trim();
-  return { assignedStaff: assignedStaff || '-', serviceOffered: serviceOffered || '-' };
+  const basic = client.data?.basic || {};
+  const snapshot = client.data?.selectedLeadSnapshot || {};
+  return {
+    assignedStaff: assignedStaff || '-', serviceOffered: serviceOffered || '-',
+    applicantType: basic.applicantType || snapshot.applicantType || snapshot.piboParent || service.applicantType || service.piboParent || lead.applicantType || lead.piboParent || '-',
+    subApplicantType: basic.subApplicantType || basic.piboCategory || snapshot.subApplicantType || snapshot.piboCategory || service.subApplicantType || service.piboCategory || lead.subApplicantType || lead.piboCategory || '-',
+    applicationType: client.data?.cpcb?.applicationType || basic.applicationType || snapshot.applicationType || service.applicationType || serviceOffered || '-'
+  };
 }
 
 function pendingClientWorkflowReady(client = {}) {
@@ -1171,17 +1178,17 @@ async function loadStoredPendingApprovals(listOnly = false) {
   const clientIds = sourceClientIds.map(id => new mongoose.Types.ObjectId(String(id)));
   async function compactReviewContext() {
     const { readDashboardCollection } = require('../services/dashboardSnapshotCache');
-    const clients = await readDashboardCollection(Client, { _id: { $in: clientIds }, workflowStatus: 'submitted' }, { assignedServiceId: 1, 'data.assignedServiceId': 1, 'data.basic.servicesOffered': 1, 'data.selectedLeadSnapshot.assignedServiceId': 1, 'data.selectedLeadSnapshot.servicesOffered': 1, selectedLead: 1 });
+    const clients = await readDashboardCollection(Client, { _id: { $in: clientIds }, workflowStatus: 'submitted' }, { assignedServiceId: 1, 'data.assignedServiceId': 1, 'data.basic': 1, 'data.cpcb.applicationType': 1, 'data.selectedLeadSnapshot': 1, selectedLead: 1 });
     const ids = clients.map(client => client.selectedLead).filter(id => id && mongoose.isValidObjectId(String(id))).map(id => new mongoose.Types.ObjectId(String(id)));
-    const projection = Object.fromEntries('assignments.assignedServiceId assignments.poStatus assignments.poApprovalStatus assignments.closedAt assignments.closedBy assignments.closureFinalizedByManager assignments.assignedTo assignments.assignedStaff assignments.assignedStaffText assignments.assignedStaffName assignments.assignedStaffEmail assignments.servicesOffered assignments.applicableService assignments.serviceName serviceSelections.assignedServiceId serviceSelections.servicesOffered serviceSelections.applicableService serviceSelections.serviceName'.split(' ').map(field => [field, 1]));
+    const projection = Object.fromEntries('applicantType piboParent subApplicantType piboCategory serviceSelections.applicantType serviceSelections.piboParent serviceSelections.subApplicantType serviceSelections.piboCategory serviceSelections.applicationType assignments.assignedServiceId assignments.poStatus assignments.poApprovalStatus assignments.closedAt assignments.closedBy assignments.closureFinalizedByManager assignments.assignedTo assignments.assignedStaff assignments.assignedStaffText assignments.assignedStaffName assignments.assignedStaffEmail assignments.servicesOffered assignments.applicableService assignments.serviceName serviceSelections.assignedServiceId serviceSelections.servicesOffered serviceSelections.applicableService serviceSelections.serviceName'.split(' ').map(field => [field, 1]));
     const leads = ids.length ? await readDashboardCollection(Lead, { _id: { $in: ids } }, projection) : [];
     const byId = new Map(leads.map(lead => [String(lead._id), lead]));
     return clients.map(client => ({ ...client, selectedLead: byId.get(String(client.selectedLead)) || client.selectedLead }));
   }
   const [submittedClients, complianceReviews] = await Promise.all([
     listOnly ? compactReviewContext() : Client.find({ _id: { $in: sourceClientIds }, workflowStatus: 'submitted' })
-      .select('_id assignedServiceId data.assignedServiceId data.basic.servicesOffered data.selectedLeadSnapshot.assignedServiceId data.selectedLeadSnapshot.servicesOffered selectedLead')
-      .populate('selectedLead', 'assignments.assignedServiceId assignments.poStatus assignments.poApprovalStatus assignments.closedAt assignments.closedBy assignments.closureFinalizedByManager assignments.assignedTo assignments.assignedStaff assignments.assignedStaffText assignments.assignedStaffName assignments.assignedStaffEmail assignments.servicesOffered assignments.applicableService assignments.serviceName serviceSelections.assignedServiceId serviceSelections.servicesOffered serviceSelections.applicableService serviceSelections.serviceName')
+      .select('_id assignedServiceId data.assignedServiceId data.basic data.cpcb.applicationType data.selectedLeadSnapshot selectedLead')
+      .populate('selectedLead', 'applicantType piboParent subApplicantType piboCategory serviceSelections.applicantType serviceSelections.piboParent serviceSelections.subApplicantType serviceSelections.piboCategory serviceSelections.applicationType assignments.assignedServiceId assignments.poStatus assignments.poApprovalStatus assignments.closedAt assignments.closedBy assignments.closureFinalizedByManager assignments.assignedTo assignments.assignedStaff assignments.assignedStaffText assignments.assignedStaffName assignments.assignedStaffEmail assignments.servicesOffered assignments.applicableService assignments.serviceName serviceSelections.assignedServiceId serviceSelections.servicesOffered serviceSelections.applicableService serviceSelections.serviceName')
       .lean(),
     listOnly ? require('../services/dashboardSnapshotCache').readDashboardCollection(ClientComplianceReview, { client: { $in: clientIds } }, { client: 1, status: 1, sections: 1, finalRemarks: 1, updatedAt: 1 }) : ClientComplianceReview.find({ client: { $in: sourceClientIds } })
       .select('client status sections finalRemarks updatedAt')
@@ -2169,9 +2176,9 @@ exports.listPendingApprovals = async (req, res) => {
         accessFilter,
         closedPoFilter
       ))
-        .select('_id selectedLead assignedServiceId submittedAt data.basic.plantUnit data.basic.unitName data.basic.financialYear workflowStatus adminControls.approvalStatus data.assignedServiceId data.basic.clientLegalName data.basic.tradeName data.basic.piboCategory data.basic.eprCategory data.basic.servicesOffered data.selectedLeadSnapshot.assignedServiceId data.selectedLeadSnapshot.servicesOffered data.importMeta.uniqueId data.importMeta.createdBy data.importMeta.createdByEmail data.approvalMeta createdBy createdAt')
+        .select('_id selectedLead assignedServiceId submittedAt data.basic.applicantType data.basic.subApplicantType data.basic.applicationType data.cpcb.applicationType data.basic.plantUnit data.basic.unitName data.basic.financialYear workflowStatus adminControls.approvalStatus data.assignedServiceId data.basic.clientLegalName data.basic.tradeName data.basic.piboCategory data.basic.eprCategory data.basic.servicesOffered data.selectedLeadSnapshot data.importMeta.uniqueId data.importMeta.createdBy data.importMeta.createdByEmail data.approvalMeta createdBy createdAt')
         .populate('createdBy', 'name email')
-        .populate('selectedLead', 'assignments.assignedServiceId assignments.serviceAssignmentId assignments.assignmentId assignments.assignedStaff assignments.assignedStaffText assignments.assignedStaffName assignments.assignedStaffEmail assignments.servicesOffered assignments.applicableService assignments.serviceName serviceSelections.assignedServiceId serviceSelections.serviceAssignmentId serviceSelections.assignmentId serviceSelections.servicesOffered serviceSelections.applicableService serviceSelections.serviceName')
+        .populate('selectedLead', 'applicantType piboParent subApplicantType piboCategory serviceSelections.applicantType serviceSelections.piboParent serviceSelections.subApplicantType serviceSelections.piboCategory serviceSelections.applicationType assignments.assignedServiceId assignments.serviceAssignmentId assignments.assignmentId assignments.assignedStaff assignments.assignedStaffText assignments.assignedStaffName assignments.assignedStaffEmail assignments.servicesOffered assignments.applicableService assignments.serviceName serviceSelections.assignedServiceId serviceSelections.serviceAssignmentId serviceSelections.assignmentId serviceSelections.servicesOffered serviceSelections.applicableService serviceSelections.serviceName')
         .sort({ createdAt: -1 })
         .lean())
     : Promise.resolve([]);
@@ -2298,6 +2305,9 @@ exports.listPendingApprovals = async (req, res) => {
     companyName: row.companyName,
     approvalStatus: row.approvalStatus,
     managementApprovalStatus: row.managementApprovalStatus,
+    applicantType: row.applicantType,
+    subApplicantType: row.subApplicantType,
+    applicationType: row.applicationType,
     piboCategory: row.piboCategory,
     eprCategory: row.eprCategory,
     serviceOffered: row.serviceOffered,

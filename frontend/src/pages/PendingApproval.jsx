@@ -20,10 +20,10 @@ import { uploadMedia } from '../services/mediaUpload';
 import { resolvePoApplicantDetails } from '../utils/poApplicantDetails.mjs';
 import { resolveQuotationBasicAmount } from '../utils/leadClosureQuotation';
 import { formatDisplayDate, formatDisplayDateTime } from '../utils/dateFormat';
-import { buildPendingClientApprovalExportRows, buildPendingClientApprovalSummary } from '../utils/pendingClientApprovalExport.mjs';
+import { clientApprovalStatus, buildPendingClientApprovalExportRows, buildPendingClientApprovalSummary } from '../utils/pendingClientApprovalExport.mjs';
 
 const rowsPerPage = 5;
-const PENDING_APPROVAL_CACHE_KEY = 'crm.pendingApproval.cache.v12';
+const PENDING_APPROVAL_CACHE_KEY = 'crm.pendingApproval.cache.v13';
 const PENDING_APPROVAL_CACHE_TTL_MS = 5 * 60 * 1000;
 const PENDING_APPROVAL_AUTH_TIMEOUT_MS = 4500;
 const PENDING_APPROVAL_DATA_TIMEOUT_MS = 20000;
@@ -63,7 +63,7 @@ function writePendingApprovalCache(data) {
 function statusBadge(value) {
   const status = String(value || 'PENDING').toUpperCase();
   const tone = ['APPROVED', 'ADMIN APPROVED'].includes(status) ? 'approved' : status === 'PARTIALLY_APPROVED' ? 'partial' : status === 'REJECTED' ? 'rejected' : 'pending';
-  return <span className={`pending-status pending-status-${tone}`}>{status === 'PARTIALLY_APPROVED' ? 'PARTIALLY APPROVED' : status}</span>;
+  return <span className={`pending-status pending-status-${tone}`}>{status === 'CHANGES_REQUIRED' ? 'Return for Correction' : status === 'PARTIALLY_APPROVED' ? 'PARTIALLY APPROVED' : status}</span>;
 }
 
 function formatApprovalValue(value) {
@@ -654,7 +654,7 @@ function leadClosureApproved(row) {
 }
 
 function getApprovalStatus(row) {
-  return String(row?.approvalStatus || row?.status || 'PENDING').toUpperCase();
+  return clientApprovalStatus(row);
 }
 
 function groupPendingClientsByCompany(rows = []) {
@@ -872,7 +872,7 @@ export default function PendingApproval({ embedded = false, companyOnly = false 
       const XLSX = await import('xlsx');
       const workbook = XLSX.utils.book_new();
       const detailSheet = XLSX.utils.json_to_sheet(rows);
-      detailSheet['!cols'] = [8, 34, 22, 24, 24, 24, 25, 16, 22, 22].map((wch) => ({ wch }));
+      detailSheet['!cols'] = [8, 34, 22, 24, 28, 50, 24, 24, 24, 28, 25, 22, 22].map((wch) => ({ wch }));
       const summarySheet = XLSX.utils.json_to_sheet(buildPendingClientApprovalSummary(companyClients));
       summarySheet['!cols'] = [{ wch: 24 }, { wch: 12 }];
       XLSX.utils.book_append_sheet(workbook, detailSheet, 'Client Approvals');
@@ -1713,6 +1713,7 @@ export default function PendingApproval({ embedded = false, companyOnly = false 
                 <option value="all">All Status</option>
                 <option value="PENDING">Pending</option>
                 <option value="PARTIALLY_APPROVED">Partially Approved</option>
+                <option value="CHANGES_REQUIRED">Return for Correction</option>
                 <option value="APPROVED">Approved</option>
                 <option value="REJECTED">Rejected</option>
               </select>}
@@ -1893,8 +1894,8 @@ export default function PendingApproval({ embedded = false, companyOnly = false 
               </ApprovalTable>
             ) : activeTab === 'clients' ? (
               <ApprovalTable
-                title={canApproveClients ? 'Pending Clients' : 'Client Compliance Decisions'}
-                columns={['Client Name', 'Approval Status', 'Decision By', 'Decision Remarks', 'Service Offered', 'Service Category', 'Assigned Staff', 'Request Date', 'Actions']}
+                title={statusFilter === 'CHANGES_REQUIRED' ? 'Return for Correction' : canApproveClients ? 'Pending Clients' : 'Client Compliance Decisions'}
+                columns={['Client Name', 'Applicant Type', 'Sub Applicant Type', 'Application Type', 'Approval Status', 'Decision By', 'Decision Remarks', 'Service Offered', 'Service Category', 'Assigned Staff', 'Request Date', 'Actions']}
                 emptyText={canApproveClients ? 'No pending clients found.' : 'No client compliance decisions found.'}
                 page={clientPage}
                 totalPages={clientTotalPages}
@@ -1906,7 +1907,8 @@ export default function PendingApproval({ embedded = false, companyOnly = false 
                   ['PENDING', 'Pending'],
                   ['PARTIALLY_APPROVED', 'Partially Approved'],
                   ['APPROVED', 'Approved'],
-                  ['REJECTED', 'Rejected']
+                  ['REJECTED', 'Rejected'],
+                  ['CHANGES_REQUIRED', 'Return for Correction']
                 ].map(([status, label]) => { const count = companyClients.filter((client) => getApprovalStatus(client) === status).length; return <button type="button" key={status} onClick={() => setStatusFilter(status)} className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-black transition ${statusFilter === status ? status === 'APPROVED' ? 'border-emerald-600 bg-emerald-600 text-white' : status === 'PARTIALLY_APPROVED' ? 'border-amber-500 bg-amber-500 text-white' : 'border-rose-200 bg-rose-100 text-rose-700' : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300'}`}><span className="client-status-tab-label">{label}</span><b className={`rounded-full px-2 py-0.5 ${statusFilter === status ? status === 'PENDING' ? 'bg-rose-200 text-rose-800' : 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'}`}>{count}</b></button> })}</div></div>}
               >
                 {visibleClients.map((client) => {
@@ -1916,7 +1918,10 @@ export default function PendingApproval({ embedded = false, companyOnly = false 
                   const openClientAction = () => canApproveClients ? openClientMaster(client) : setClientDecisionView(client);
                   return <tr key={client.id} className="transition-colors hover:bg-slate-50">
                     <Cell strong><span className="flex items-center gap-2">{complianceApproved ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" aria-label="Compliance approved" /> : partiallyApproved ? <AlertTriangle className="h-4 w-4 shrink-0 fill-amber-100 text-amber-500" aria-label="Compliance partially approved" /> : <AlertTriangle className="h-4 w-4 shrink-0 fill-rose-100 text-rose-600" aria-label="Compliance approval pending" />}<button type="button" onClick={openClientAction} className="font-black text-emerald-700 underline decoration-emerald-300 underline-offset-4 hover:text-emerald-900">{client.clientName}</button></span></Cell>
-                    <Cell><div className="flex flex-col items-start gap-1">{statusBadge(client.approvalStatus)}{['RED', 'PERMANENT_RED'].includes(client.reminderFlag) && <><span className="rounded-full bg-red-100 px-2 py-1 text-[9px] font-black text-red-700">{client.reminderFlag === 'PERMANENT_RED' ? 'PERMANENT RED FLAG' : 'RED FLAG - 24H RECOVERY'}</span>{client.reminderFlag === 'RED' && client.greenFlagDeadline && <small className="font-bold text-red-600">Recover by {formatDisplayDateTime(client.greenFlagDeadline)}</small>}</>}</div></Cell>
+                    <Cell>{formatApprovalValue(client.applicantType)}</Cell>
+                    <Cell>{formatApprovalValue(client.subApplicantType || client.piboCategory)}</Cell>
+                    <Cell>{formatApprovalValue(client.applicationType || client.serviceOffered)}</Cell>
+                    <Cell><div className="flex flex-col items-start gap-1">{statusBadge(approvalState)}{['RED', 'PERMANENT_RED'].includes(client.reminderFlag) && <><span className="rounded-full bg-red-100 px-2 py-1 text-[9px] font-black text-red-700">{client.reminderFlag === 'PERMANENT_RED' ? 'PERMANENT RED FLAG' : 'RED FLAG - 24H RECOVERY'}</span>{client.reminderFlag === 'RED' && client.greenFlagDeadline && <small className="font-bold text-red-600">Recover by {formatDisplayDateTime(client.greenFlagDeadline)}</small>}</>}</div></Cell>
                     <Cell><span className="font-black text-slate-700">{client.decisionBy && client.decisionBy !== '-' ? formatApprovalValue(client.decisionBy) : approvalState === 'PENDING' ? 'Awaiting decision' : 'Not recorded'}{client.decisionAt && <small className="mt-1 block font-semibold text-slate-400">{new Date(client.decisionAt).toLocaleString('en-IN')}</small>}</span></Cell>
                     <Cell><p className="max-w-72 whitespace-pre-wrap text-xs font-semibold text-slate-600">{client.remarks || (approvalState === 'PENDING' ? 'Awaiting compliance decision.' : 'No decision remarks recorded.')}</p></Cell>
                     <Cell>{formatApprovalValue(client.serviceOffered)}</Cell>
