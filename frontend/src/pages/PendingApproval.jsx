@@ -895,7 +895,7 @@ export default function PendingApproval({ embedded = false, companyOnly = false 
         { id: 'po', icon: FileCheck2, label: 'PO Approvals', count: filteredPoApprovals.length },
         { id: 'lead-closure', icon: FileCheck2, label: 'Lead Closure Approval', count: filteredLeadClosureApprovals.length }
       ];
-      if (canViewClients) adminTabs.push({ id: 'clients', icon: Users, label: 'Clients', count: companyClients.length });
+      if (canViewClients) adminTabs.push({ id: 'clients', icon: Users, label: 'Total Client Count', count: companyClients.length });
       adminTabs.push(
         { id: 'quotations', icon: FileText, label: 'Quotations', count: filteredQuotations.length },
         { id: 'services', icon: FileText, label: 'Service Approvals', count: filteredServices.length },

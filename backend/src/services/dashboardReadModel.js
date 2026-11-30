@@ -38,7 +38,7 @@ const clientProjection = Object.fromEntries([
   '_id', 'createdBy', 'workflowStatus', 'assignedServiceId', 'assignedStaff', 'assignedStaffText', 'assignedStaffEmail',
   'assignedTo', 'assignedUser', 'userName', 'user', 'adminControls', 'serviceAllocations', 'selectedLead',
   'createdAt', 'updatedAt', 'submittedAt', 'sla.status', 'firstAnnualReturnYear', 'financialYear',
-  ...'clientLegalName tradeName piboCategory subApplicantType applicantType servicesOffered applicableService cpcbStatus plantUnit companyIndustry industryType eprCategory serviceCategory state firstAnnualReturnYear servicesForYear'.split(' ').map(field => `data.basic.${field}`),
+  ...'contactPerson sector clientLegalName tradeName piboCategory subApplicantType applicantType servicesOffered applicableService cpcbStatus plantUnit companyIndustry industryType eprCategory serviceCategory state firstAnnualReturnYear servicesForYear'.split(' ').map(field => `data.basic.${field}`),
   ...'companyName assignedTo user userName leadNumber clientCode uniqueId clientStatus visibilityStatus cpcbStatus state approvalOverride'.split(' ').map(field => `data.importMeta.${field}`),
   'data.cpcb.status', 'data.cpcb.approvalStatus', 'data.cpcb.applicationStatus', 'data.assignedServiceId',
   'data.selectedLead', 'data.approvalMeta.status', 'data.approvalMeta.actionAt',
@@ -46,7 +46,7 @@ const clientProjection = Object.fromEntries([
   'data.address.state', 'data.addresses.state', 'data.registeredAddress.state', 'data.serviceAllocations', 'data.firstAnnualReturnYearApplicable',
   ...'compliancePoNo poNo poNumber compliancePoDate poDate compliancePoFileName poFileName poFinancialYear'.split(' ').map(field => `data.financials.${field}`),
   ...'poNumber poNo poDate poFileName poFinancialYear'.split(' ').map(field => `data.validation.${field}`),
-  ...['otp', 'authorised', 'coordinating'].flatMap(section => ['email', 'mobile', 'mobileNo'].map(field => `data.${section}.${field}`))
+  ...['otp', 'authorised', 'coordinating'].flatMap(section => ['name', 'personName', 'email', 'mobile', 'mobileNo'].map(field => `data.${section}.${field}`))
 ].map(field => [field, 1]));
 clientProjection['data.cpcbDataByAssignedServiceId'] = scopedStatus('$data.cpcbDataByAssignedServiceId');
 clientProjection['data.serviceDetailsByAssignedServiceId'] = scopedStatus('$data.serviceDetailsByAssignedServiceId');

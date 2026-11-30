@@ -4005,15 +4005,25 @@ const OperationsClientDetails = React.memo(function OperationsClientDetails({ gr
 
 function operationsAssignmentRows(rows, assignedClients) {
   const existing = new Map(rows.map(row => [String(row.client?._id || row.id), row]))
-  return assignedClients.map(client => {
-    const row = existing.get(String(client._id))
-    if (row) return { ...row, companyName: client.selectedLead?.company || client.selectedLead?.companyName || row.companyName, client: { ...row.client, ...client } }
-    const assignment = client.selectedLead?.assignments?.find(item => item.assignedServiceId === client.assignedServiceId) || client.selectedLead?.assignments?.[0] || {}
-    const poRecords = [...(assignment.poYearRows || []), ...(assignment.originalPoDetails ? [assignment.originalPoDetails] : [])]
-    const financials = client.data?.financials || {}
-    // Lead assignments contribute to the total; confirmed PO progress comes from Client Master records.
-    const hasPo = !client.assignmentOnly && (poRecords.some(po => po.poNumber || po.poNo || po.poDate || po.poReceivedDate || po.poFileName) || Boolean(financials.compliancePoNo || financials.poNo || financials.poNumber || financials.compliancePoDate || financials.poDate || financials.compliancePoFileName || financials.poFileName))
-    return { id: String(client._id), client, companyName: client.selectedLead?.company || client.selectedLead?.companyName || client.data?.basic?.clientLegalName || client.data?.basic?.tradeName || client.data?.importMeta?.companyName || 'Untitled client', atplCode: client.data?.importMeta?.leadNumber || '', hasPo, poDetails: { ...poRecords[0], records: poRecords } }
+  const clients = assignedClients.map(client => {
+    const previous = existing.get(String(client._id))?.client || {}
+    const data = { ...previous.data, ...client.data }
+    // The assignment feed is compact. Preserve loaded detail fields while
+    // taking current ownership, review and SLA state from the scoped feed.
+    for (const section of ['basic', 'importMeta', 'financials', 'validation', 'otp', 'authorised', 'coordinating']) {
+      data[section] = { ...previous.data?.[section], ...client.data?.[section] }
+    }
+    return { ...previous, ...client, data }
+  })
+  const normalized = buildOperationsRows({ clients })
+  return normalized.map(row => {
+    const previous = existing.get(String(row.client?._id || row.id))
+    return {
+      ...previous, ...row,
+      companyName: row.client?.selectedLead?.company || row.client?.selectedLead?.companyName || row.companyName,
+      hasPo: !row.client?.assignmentOnly && row.hasPo,
+      poDetails: previous?.hasPo ? previous.poDetails : row.poDetails
+    }
   })
 }
 
@@ -4026,13 +4036,14 @@ function operationsAssignmentGroups(reportRows, assignedClients, users, now) {
 
 const OperationsUserProgressTable = React.memo(function OperationsUserProgressTable({ rows = [], users = [], pdfMode = false, reportTime, financialYear = currentFinancialYear() }) {
   const [assignedClients, setAssignedClients] = useState(null)
+  const [assignmentUsers, setAssignmentUsers] = useState(null)
   const [assignmentError, setAssignmentError] = useState('')
   const [assignmentRefresh, setAssignmentRefresh] = useState(0)
   useEffect(() => {
     if (pdfMode) return
     const controller = new AbortController()
     api.get('/dashboard-insights/upload-tracker', { params: { assignmentsOnly: 'true' }, signal: controller.signal, timeout: 45000 })
-      .then(({ data }) => { setAssignedClients(data.assignments || []); setAssignmentError('') })
+      .then(({ data }) => { setAssignedClients(data.assignments || []); setAssignmentUsers(data.users || users); setAssignmentError('') })
       .catch(error => { if (error.code !== 'ERR_CANCELED') setAssignmentError('Could not refresh manager-to-staff assignments. Please retry.') })
     return () => controller.abort()
   }, [pdfMode, assignmentRefresh])
@@ -4057,7 +4068,7 @@ const OperationsUserProgressTable = React.memo(function OperationsUserProgressTa
       .catch((error) => setExportError(error.message || 'PDF download failed. Please try again.'))
       .finally(() => setExporting(false))
   }, [exporting])
-  const groups = useMemo(() => operationsAssignmentGroups(reportRows, assignedClients, users, now), [reportRows, assignedClients, users, now])
+  const groups = useMemo(() => operationsAssignmentGroups(reportRows, assignedClients, assignmentUsers || users, now), [reportRows, assignedClients, assignmentUsers, users, now])
   async function exportExcel() {
     setExportingExcel(true)
     setExportError('')
@@ -4069,8 +4080,9 @@ const OperationsUserProgressTable = React.memo(function OperationsUserProgressTa
       })
       const clients = data.assignments || []
       const refreshedAt = Date.now()
-      const freshGroups = operationsAssignmentGroups(operationsAssignmentRows(rows, clients), clients, users, refreshedAt)
+      const freshGroups = operationsAssignmentGroups(operationsAssignmentRows(rows, clients), clients, data.users || assignmentUsers || users, refreshedAt)
       setAssignedClients(clients)
+      setAssignmentUsers(data.users || assignmentUsers || users)
       setNow(refreshedAt)
       await downloadOperationsExcel(freshGroups, financialYear)
     } catch (error) {
