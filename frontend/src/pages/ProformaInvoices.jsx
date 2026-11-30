@@ -121,7 +121,7 @@ export default function ProformaInvoices() {
       const stage = Number(current.paymentPercentage) === 100 ? 'complete' : current.paymentStage === 'complete' ? 'advance' : current.paymentStage;
       return stage === current.paymentStage ? current : { ...current, paymentStage: stage };
     });
-  }, [form.paymentPercentage])
+  }, [form.paymentPercentage, form.paymentStage])
   const [editingId, setEditingId] = useState('')
   const [loading, setLoading] = useState(true)
   const [quotationLoading, setQuotationLoading] = useState(true)
