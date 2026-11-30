@@ -33,25 +33,26 @@ test('Pending Approval starts the special/PO feed alongside primary reads and pr
   const source = page('PendingApproval');
   const code = source.slice(source.indexOf('  async function loadPage(options'), source.indexOf('  function requestClientDecision'));
   const calls = [], resets = [];
-  let poVisible = false;
+  let poVisible = false, clientTotal;
   let release;
   const pending = new Promise(resolve => { release = resolve; });
   const context = { loadRequestRef: { current: 0 }, currentUser: {}, cachedApprovalData: null, readPendingApprovalCache: () => null,
     PENDING_APPROVAL_AUTH_TIMEOUT_MS: 4500, PENDING_APPROVAL_DATA_TIMEOUT_MS: 20000,
-    API_ENDPOINTS: { auth: { me: 'me' }, clients: { pendingApprovals: 'approvals' }, leads: { duplicateApprovals: 'special' } },
-    api: { get(url, options) { calls.push(url); return options?.params?.type === 'purchase_order' ? Promise.resolve({ data: { approvals: [{ type: 'purchase_order', normalizedPoRows: [] }] } }) : pending.then(() => ({ data: { pendingClients: [], pendingQuotations: [], approvals: [] } })); } },
+    API_ENDPOINTS: { auth: { me: 'me' }, clients: { pendingApprovals: 'approvals', list: 'directory' }, leads: { duplicateApprovals: 'special' } },
+    api: { get(url, options) { calls.push(url); return options?.params?.type === 'purchase_order' ? Promise.resolve({ data: { approvals: [{ type: 'purchase_order', normalizedPoRows: [] }] } }) : pending.then(() => ({ data: { pendingClients: [], pendingQuotations: [], approvals: [], summary: { total: 242 } } })); } },
     console: { info() {}, groupCollapsed() {}, table() {}, groupEnd() {}, error() {} },
     applyBulkLeadCreators: rows => rows, applyBulkQuotationOwners: rows => rows, hydratePurchaseOrderApprovals: rows => rows, normalizeApprovalPoRows: () => [],
-    storeSessionUser() {}, writePendingApprovalCache() {}, setLoading() {}, setError() {}, setCurrentUser() {}, setPendingClients() {}, setPendingQuotations() {}, setDebugInfo() {},
+    storeSessionUser() {}, writePendingApprovalCache() {}, setLoading() {}, setError() {}, setCurrentUser() {}, setPendingClients() {}, setTotalClientCount(value) { clientTotal = value; }, setPendingQuotations() {}, setDebugInfo() {},
     setClientPage: () => resets.push('clients'), setQuotePage: () => resets.push('quotes'), setPoPage: () => resets.push('po'),
     setDuplicateLeadApprovals() {}, setServiceApprovals() {}, setRoyaltyApprovals() {}, setTemporaryApprovals() {}, setPoApprovals(rows) { poVisible = rows.length === 1; }, setPoLoading() {}
   };
   vm.createContext(context); vm.runInContext(code, context);
   const load = context.loadPage({ force: true, silent: true });
-  assert.deepEqual(calls, ['special', 'special', 'me', 'approvals']);
+  assert.deepEqual(calls, ['special', 'special', 'me', 'approvals', 'directory']);
   await new Promise(setImmediate);
   assert.equal(poVisible, true, 'PO feed must display while Clients/Quotations, profile and special feeds remain unresolved');
   release(); await load;
+  assert.equal(clientTotal, 242);
   assert.deepEqual(resets, []);
 });
 
