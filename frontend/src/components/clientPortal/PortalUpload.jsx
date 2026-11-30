@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { UploadCloud, FileText, CheckCircle2, X } from 'lucide-react';
+import { UploadCloud, FileText, CheckCircle2, Download, X } from 'lucide-react';
+
+import { getPortalDataTemplates } from '../../utils/clientPortalTemplates.mjs';
 
 export default function PortalUpload({ clients, kind, api, token, fixedApplicantType = '', dataType = '', serviceContext = null }) {
   const [applicantType, setApplicantType] = useState(fixedApplicantType), [draftType, setDraftType] = useState('');
@@ -72,6 +74,7 @@ export default function PortalUpload({ clients, kind, api, token, fixedApplicant
     } catch (err) { setError(err.response?.data?.error || 'Upload failed. Please try again.'); }
     finally { setBusy(false); }
   }
+  const templates = kind === 'excel' ? getPortalDataTemplates(fixedApplicantType || applicantType, dataType || 'purchase') : [];
   const history = rows.filter(row => row.kind === kind && String(row.lead) === lead && (!fixedApplicantType || row.applicantType === fixedApplicantType) && (!dataType || row.dataType === dataType) && (!serviceContext || row.serviceKey === serviceContext.serviceKey));
   return <section className="cp-panel cp-upload-panel"><header className="cp-panel-heading"><div><h2>{kind === 'excel' ? (dataType ? `${dataType === 'sales' ? 'Sales' : 'Purchase'} data` : 'Share your company Excel file') : 'Upload a purchase order'}</h2><p>{kind === 'excel' ? 'Send company information to your account team for review.' : 'Share your purchase order as a PDF or image.'}</p></div><span className="cp-stat-icon"><UploadCloud /></span></header>
     <form onSubmit={submit} className="cp-upload-form cp-upload-compact">
@@ -82,6 +85,7 @@ export default function PortalUpload({ clients, kind, api, token, fixedApplicant
       {busy && <div className="cp-upload-feedback" role="status"><progress max="100" value={progress} /> {progress === 100 ? 'Saving file…' : `Uploading ${progress}%`}</div>}
       {error && <p role="alert" className="cp-error cp-upload-feedback">{error}</p>}{message && <p role="status" className="cp-upload-success cp-upload-feedback"><CheckCircle2 size={18} />{message}</p>}
     </form>
+    {templates.length > 0 && <div className="cp-template-downloads" aria-label={`${fixedApplicantType || applicantType} ${dataType || 'purchase'} templates`}><div><strong>Download Excel template</strong><p>Use the {fixedApplicantType || applicantType} format below, then upload your completed file.</p></div><div className="cp-template-links">{templates.map(template => <a key={template.filename} className="cp-button" href={template.url} download={template.filename}><Download size={16} />{template.label}</a>)}</div></div>}
     {history.length > 0 && <div className="cp-upload-history"><h3>Submitted files</h3>{history.map(row => <div key={row._id}><FileText size={20} /><span><strong>{row.name}</strong><small>{row.applicantType && `${row.applicantType} · `}{new Date(row.uploadedAt).toLocaleDateString('en-IN')} · {(row.size / 1024).toFixed(0)} KB</small></span><a className="cp-button" href={row.url} target="_blank" rel="noopener noreferrer">{kind === 'excel' ? 'Download Excel' : 'Open file'}</a></div>)}</div>}
     {modal && createPortal(<div className="cp cp-applicant-overlay" onClick={event => { if (event.target === event.currentTarget) { setModal(false); setPendingFile(null); } }}><section ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="cp-applicant-title" className="cp-applicant-dialog"><header><span className="cp-stat-icon"><UploadCloud /></span><button type="button" className="cp-button" aria-label="Close Applicant Type selection" onClick={() => { setModal(false); setPendingFile(null); }}><X size={18} /></button></header><h2 id="cp-applicant-title">Select Applicant Type</h2><p>Choose the closed service this Excel file belongs to.</p>{loadingTypes ? <p role="status">Loading your closed services…</p> : options.length ? <label>Applicant Type<select value={draftType} onChange={event => setDraftType(event.target.value)}><option value="">Select Applicant Type</option>{options.map(option => <option key={option} value={option}>{option}</option>)}</select></label> : <p className="cp-error">No closed services are available for this company. Please contact your account team.</p>}<footer><button type="button" className="cp-button" onClick={() => { setModal(false); setPendingFile(null); }}>Cancel</button><button type="button" className="cp-button cp-upload-submit" disabled={!draftType || loadingTypes} onClick={confirmType}>{pendingFile ? 'Use this Applicant Type' : 'Continue to choose file'}</button></footer></section></div>, document.body)}
   </section>;

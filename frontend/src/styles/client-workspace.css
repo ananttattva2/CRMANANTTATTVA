@@ -6,3 +6,5 @@
 .cp-selected-service{grid-template-columns:repeat(3,minmax(0,1fr))}.cp-workspace-tabs{flex-wrap:wrap}@media(max-width:760px){.cp-selected-service{grid-template-columns:1fr}.cp-workspace-tabs button{padding:12px}}
 
 .cp-freeze-notice{padding:24px;border:1px solid #fecaca;background:#fff1f2;border-radius:16px;color:#9f1239}.cp-freeze-notice h3{font-size:20px!important;margin-bottom:10px!important}.cp-freeze-notice p{line-height:1.7;margin-bottom:16px}
+
+.cp-template-downloads{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:14px 16px;border:1px solid #dce9e5;border-radius:10px;background:#f6fbf8}.cp-template-downloads strong{font-size:13px;color:#284d3a}.cp-template-downloads p{margin:5px 0 0;font-size:11px;color:#6b7d80}.cp-template-links{display:flex;flex-wrap:wrap;gap:8px}.cp-template-links .cp-button{background:#fff;color:#236b57;border-color:#c9ded5}.cp-template-links .cp-button:focus-visible{outline:2px solid #236b57;outline-offset:3px}@media(max-width:760px){.cp-template-links{width:100%}.cp-template-links .cp-button{flex:1;justify-content:center}}

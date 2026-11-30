@@ -29,7 +29,7 @@ exports.create = async (req, res) => {
     const applicantType = String(req.body?.applicantType || '').trim();
     if (kind === 'excel' && !(await applicantTypes(req.clientEmail, req.params.lead)).includes(applicantType)) return res.status(422).json({ error: 'Select a valid Applicant Type before uploading your Excel file.' });
     const dataType = String(req.body?.dataType || '').trim();
-    if (kind === 'excel' && dataType && (!['purchase', 'sales'].includes(dataType) || (dataType === 'sales' && !/producer|importer/i.test(applicantType)))) return res.status(422).json({ error: 'Choose a valid data category for this applicant.' });
+    if (kind === 'excel' && dataType && (!['purchase', 'sales'].includes(dataType) || (dataType === 'sales' && !/^(producer|importer|brandowner)/.test(applicantType.toLowerCase().replace(/[^a-z]/g, ''))))) return res.status(422).json({ error: 'Choose a valid data category for this applicant.' });
     let context;
     const serviceKey = String(req.body?.serviceKey || '').trim();
     if ((kind === 'excel' && dataType) || serviceKey) {

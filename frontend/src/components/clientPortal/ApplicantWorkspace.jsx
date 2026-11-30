@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowLeft, ArrowRight, Building2, UserRound, UploadCloud, FileText } from 'lucide-react';
 import ClientPortalInfo from './ClientPortalInfo';
 import PortalUpload from './PortalUpload';
+import { getPortalDataTemplates } from '../../utils/clientPortalTemplates.mjs';
 import { handlingTeam } from '../../utils/clientPortalPresentation.mjs';
 const role = row => String(row.subApplicantType || row.piboCategory || row.applicantType || '').trim();
 const sameRole = (row, value) => role(row).toLowerCase() === value.toLowerCase();
@@ -13,7 +14,7 @@ export default function ApplicantWorkspace({ clients, api, token, onViewFile, Ta
     const context = workspaces.find(row => row.serviceKey === selected.serviceKey);
     const matches = row => sameRole(row, selected.role) && (!context?.assignedServiceId || String(row.assignedServiceId || '') === context.assignedServiceId);
     const scoped = { ...client, services: (client.services || []).filter(matches), assignments: (client.assignments || []).filter(matches), clientMaster: (client.clientMaster || []).filter(row => sameRole(row.basic || row, selected.role)) };
-    const sales = /producer|importer/i.test(selected.role);
+    const sales = getPortalDataTemplates(selected.role, 'sales').length > 0;
     return <div className="cp-stack">
       <button className="cp-back-workspaces" onClick={() => { setSelected(context ? { ...selected, serviceKey: null } : null); setTab('info'); }}><ArrowLeft size={17} />{context ? `All ${selected.role} services` : 'All applicant workspaces'}</button>
       <div className="cp-role-banner"><span className="cp-company-icon"><Building2 /></span><div><p>{client.company}</p><h2>{selected.role}</h2><span>{context ? context.servicesOffered : 'Choose the service and year you want to work on.'}</span></div><span className="cp-badge">{context ? 'Service workspace' : `${workspaces.length} services`}</span></div>

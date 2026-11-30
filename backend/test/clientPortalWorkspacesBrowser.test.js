@@ -5,8 +5,8 @@ const path = require('node:path');
 const os = require('node:os');
 const esbuild = require('../../frontend/node_modules/esbuild');
 const { serviceWorkspaces } = require('../src/services/clientPortalWorkspaces');
-test('Producer cards select year and PO, send scoped purchase/sales files and isolate history', async () => {
-  const lead = { _id: 'lead1', serviceSelections: [{ assignedServiceId: 'ar', subApplicantType: 'Producer', servicesOffered: 'Annual Return Filling' }], assignments: [{ assignedServiceId: 'ar', closedAt: '2026-01-01', poYearRows: ['2025-26','2026-27'].map(annualReturnYear => ({ fy: '2026-27', annualReturnYear, poNumber: '003' })) }] };
+for (const applicant of ['Producer', 'Importer', 'Brand Owner']) test(`${applicant} templates match its workspace and purchase/sales uploads remain scoped`, async () => {
+  const lead = { _id: 'lead1', serviceSelections: [{ assignedServiceId: 'ar', subApplicantType: applicant, servicesOffered: 'Annual Return Filling' }], assignments: [{ assignedServiceId: 'ar', closedAt: '2026-01-01', poYearRows: ['2025-26','2026-27'].map(annualReturnYear => ({ fy: '2026-27', annualReturnYear, poNumber: '003' })) }] };
   const client = { ...lead, company: 'KHATRI PLASTIC INDUSTRIES PVT LTD', services: lead.serviceSelections, serviceWorkspaces: serviceWorkspaces(lead), spoc: { name: 'Assigned SPOC' } };
   const bundle = await esbuild.build({ stdin: { resolveDir: path.resolve(__dirname, '../../frontend'), loader: 'jsx', contents: `import React from 'react';import {createRoot} from 'react-dom/client';import Workspace from './src/components/clientPortal/ApplicantWorkspace.jsx';const client=${JSON.stringify(client)};window.fixtureClient=client;const api={get:async()=>({data:window.files||[]}),post:async(url,body)=>{const context=client.serviceWorkspaces.find(row=>row.serviceKey===body.get('serviceKey'));const row={_id:String(Date.now()),lead:client._id,kind:url.split('/').at(-1),name:body.get('file').name,applicantType:body.get('applicantType'),dataType:body.get('dataType'),serviceKey:body.get('serviceKey'),serviceContext:context,notificationStatus:'sent',size:5,uploadedAt:new Date().toISOString(),url:'https://files.test/data.xlsx'};window.files=[...(window.files||[]),row];window.lastUpload=row;return {data:row}}};createRoot(document.getElementById('root')).render(<Workspace clients={[client]} api={api} token="test" onViewFile={()=>{}} Table={()=>null} Section={({children})=><section>{children}</section>}/>);` }, bundle: true, write: false, format: 'iife', platform: 'browser' });
   const { default: puppeteer } = await import('puppeteer');
@@ -21,6 +21,14 @@ test('Producer cards select year and PO, send scoped purchase/sales files and is
     assert.ok(await page.$eval('.cp-service-picker', element => element.textContent.includes('2025-26') && element.textContent.includes('2026-27') && element.textContent.includes('003')));
     await page.screenshot({ path: path.resolve(__dirname, '../../reports/client-portal-service-cards.png'), fullPage: true });
     await page.click('.cp-service-card button'); await page.waitForSelector('.cp-upload-panel'); assert.equal(await page.$$('.cp-upload-panel').then(rows => rows.length), 2);
+    const downloads = await page.$$eval('.cp-template-links a', links => links.map(link => ({ filename: link.download, href: link.getAttribute('href') })));
+    assert.equal(downloads.length, applicant === 'Importer' ? 4 : applicant === 'Producer' ? 3 : 2);
+    assert.ok(downloads.every(link => link.filename.startsWith(applicant) && decodeURIComponent(link.href).endsWith(link.filename)));
+    await page.screenshot({ path: path.resolve(__dirname, `../../reports/client-portal-templates-${applicant.replaceAll(' ', '-')}.png`), fullPage: true });
+    await page.setViewport({ width: 390, height: 844 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+    await page.screenshot({ path: path.resolve(__dirname, `../../reports/client-portal-templates-${applicant.replaceAll(' ', '-')}-mobile.png`), fullPage: true });
+    await page.setViewport({ width: 1440, height: 1000 });
     const key = client.serviceWorkspaces[0].serviceKey;
     for (const [index, dataType] of ['purchase','sales'].entries()) {
       const inputs = await page.$$('input[type=file]'); await inputs[index].uploadFile(file);

@@ -22,10 +22,11 @@ test('uploads validate company service keys and persist server-owned year and PO
   const storagePath = require.resolve('../src/services/spacesStorage');
   const controllerPath = require.resolve('../src/controllers/clientPortalUploadController');
   const saved = { exists: Lead.exists, find: Lead.find, byId: Lead.findById, create: Upload.create, update: Upload.updateOne, notify: notifications.notifyUpload, storage: require.cache[storagePath], controller: require.cache[controllerPath] };
+  let activeSource = source();
   const persisted = [];
   Lead.exists = async () => ({ _id: leadId });
-  Lead.find = () => ({ select() { return this; }, lean: async () => [source()] });
-  Lead.findById = () => ({ select() { return this; }, lean: async () => source() });
+  Lead.find = () => ({ select() { return this; }, lean: async () => [activeSource] });
+  Lead.findById = () => ({ select() { return this; }, lean: async () => activeSource });
   Upload.create = async row => { persisted.push(row); return { ...row, _id: 'file1' }; };
   Upload.updateOne = async () => {};
   notifications.notifyUpload = async () => ({ sent: 4, failed: 0 });
@@ -44,7 +45,14 @@ test('uploads validate company service keys and persist server-owned year and PO
       const res = response(); await ctrl.create({ ...req, body: { applicantType: 'Producer', dataType: index ? 'sales' : 'purchase', serviceKey: context.serviceKey, annualReturnYear: '2099-00', poNumber: 'forged' } }, res);
       assert.equal(res.code, 201); assert.equal(res.body.serviceKey, context.serviceKey); assert.equal(res.body.serviceContext.annualReturnYear, context.annualReturnYear); assert.equal(res.body.serviceContext.poNumber, '003');
     }
-    assert.equal(persisted.length, 2); assert.notEqual(persisted[0].serviceKey, persisted[1].serviceKey);
+    assert.equal(persisted.length, 2);
+    activeSource = source(); activeSource.serviceSelections[0].subApplicantType = 'Brand Owner';
+    const brandContext = serviceWorkspaces(activeSource)[0];
+    const brandResponse = response();
+    await ctrl.create({ ...req, body: { applicantType: 'Brand Owner', dataType: 'sales', serviceKey: brandContext.serviceKey } }, brandResponse);
+    assert.equal(brandResponse.code, 201);
+    assert.equal(brandResponse.body.applicantType, 'Brand Owner');
+    assert.equal(brandResponse.body.dataType, 'sales'); assert.notEqual(persisted[0].serviceKey, persisted[1].serviceKey);
   } finally { Lead.exists = saved.exists; Lead.find = saved.find; Lead.findById = saved.byId; Upload.create = saved.create; Upload.updateOne = saved.update; notifications.notifyUpload = saved.notify; require.cache[storagePath] = saved.storage; require.cache[controllerPath] = saved.controller; }
 });
 
