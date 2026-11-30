@@ -23,7 +23,7 @@ import { formatDisplayDate, formatDisplayDateTime } from '../utils/dateFormat';
 import { clientApprovalStatus, buildPendingClientApprovalExportRows, buildPendingClientApprovalSummary } from '../utils/pendingClientApprovalExport.mjs';
 
 const rowsPerPage = 5;
-const PENDING_APPROVAL_CACHE_KEY = 'crm.pendingApproval.cache.v13';
+const PENDING_APPROVAL_CACHE_KEY = 'crm.pendingApproval.cache.v14';
 const PENDING_APPROVAL_CACHE_TTL_MS = 5 * 60 * 1000;
 const PENDING_APPROVAL_AUTH_TIMEOUT_MS = 4500;
 const PENDING_APPROVAL_DATA_TIMEOUT_MS = 20000;
@@ -732,6 +732,7 @@ export default function PendingApproval({ embedded = false, companyOnly = false 
   });
   const [profileOpen, setProfileOpen] = useState(false);
   const cachedApprovalData = useMemo(() => readPendingApprovalCache(currentUser), []);
+  const [totalClientCount, setTotalClientCount] = useState(() => cachedApprovalData?.totalClientCount ?? null);
   const [pendingClients, setPendingClients] = useState(() => cachedApprovalData?.pendingClients || []);
   const [pendingQuotations, setPendingQuotations] = useState(() => cachedApprovalData?.pendingQuotations || []);
   const [duplicateLeadApprovals, setDuplicateLeadApprovals] = useState([]);
@@ -889,13 +890,13 @@ export default function PendingApproval({ embedded = false, companyOnly = false 
   }
 
   const approvalTabs = useMemo(() => {
-    if (companyOnly) return [{ id: 'clients', icon: Clock3, label: 'Pending Clients', count: companyClients.length }];
+    if (companyOnly) return [{ id: 'clients', icon: Clock3, label: 'Total Client Count', count: totalClientCount ?? companyClients.length }];
     if (!isComplianceApprovalView && !isServiceParticipantView) {
       const adminTabs = [
         { id: 'po', icon: FileCheck2, label: 'PO Approvals', count: filteredPoApprovals.length },
         { id: 'lead-closure', icon: FileCheck2, label: 'Lead Closure Approval', count: filteredLeadClosureApprovals.length }
       ];
-      if (canViewClients) adminTabs.push({ id: 'clients', icon: Users, label: 'Total Client Count', count: companyClients.length });
+      if (canViewClients) adminTabs.push({ id: 'clients', icon: Users, label: 'Total Client Count', count: totalClientCount ?? companyClients.length });
       adminTabs.push(
         { id: 'quotations', icon: FileText, label: 'Quotations', count: filteredQuotations.length },
         { id: 'services', icon: FileText, label: 'Service Approvals', count: filteredServices.length },
@@ -908,12 +909,12 @@ export default function PendingApproval({ embedded = false, companyOnly = false 
     }
     const list = [{ id: 'deactivation', icon: Users, label: 'Client Deactivation', count: deactivationCount }];
     if (isServiceParticipantView) {
-      if (canViewClients) list.push({ id: 'clients', icon: Clock3, label: 'Client Decisions', count: companyClients.length });
+      if (canViewClients) list.push({ id: 'clients', icon: Clock3, label: 'Total Client Count', count: totalClientCount ?? companyClients.length });
       list.push({ id: 'services', icon: FileText, label: 'Pending Service Approvals', count: filteredServices.length });
       return list;
     }
     if (canViewClients) {
-      list.push({ id: 'clients', icon: Clock3, label: 'Pending Clients', count: companyClients.length });
+      list.push({ id: 'clients', icon: Clock3, label: 'Total Client Count', count: totalClientCount ?? companyClients.length });
     }
     if (canApproveTemporary) {
       list.push({ id: 'temporary', icon: Users, label: 'Temporary Assignments', count: filteredTemporary.length });
@@ -926,7 +927,7 @@ export default function PendingApproval({ embedded = false, companyOnly = false 
       list.push({ id: 'duplicates', icon: Users, label: 'Special Approvals', count: filteredDuplicateLeads.length });
     }
     return list;
-  }, [companyOnly, deactivationCount, canViewClients, canApproveTemporary, isComplianceApprovalView, isServiceParticipantView, companyClients.length, filteredTemporary.length, filteredPoApprovals.length, filteredLeadClosureApprovals.length, filteredQuotations.length, filteredRoyalty.length, filteredServices.length, filteredDuplicateLeads.length]);
+  }, [totalClientCount, companyOnly, deactivationCount, canViewClients, canApproveTemporary, isComplianceApprovalView, isServiceParticipantView, companyClients.length, filteredTemporary.length, filteredPoApprovals.length, filteredLeadClosureApprovals.length, filteredQuotations.length, filteredRoyalty.length, filteredServices.length, filteredDuplicateLeads.length]);
 
   useEffect(() => {
     let mounted = true;
@@ -1016,6 +1017,7 @@ export default function PendingApproval({ embedded = false, companyOnly = false 
     };
     if (cached && !options.force) {
       setPendingClients(cached.pendingClients || []);
+      setTotalClientCount(cached.totalClientCount ?? null);
       setPendingQuotations(cached.pendingQuotations || []);
       if (cached.currentUser) setCurrentUser((stored) => ({
         ...(stored || {}),
@@ -1093,9 +1095,10 @@ export default function PendingApproval({ embedded = false, companyOnly = false 
       const leadFeed = Promise.all([duplicatePromise.then(result => applyLeadFeed(result, 'special')), poPromise.then(result => applyLeadFeed(result, 'po')).finally(() => { if (requestId === loadRequestRef.current) setPoLoading(false); })]).catch(error => {
         if (requestId === loadRequestRef.current) setError(readError(error, 'Unable to refresh PO approvals.'));
       });
-      const [meResult, approvalsResult] = await Promise.allSettled([
+      const [meResult, approvalsResult, directoryResult] = await Promise.allSettled([
         api.get(API_ENDPOINTS.auth.me, authRequestConfig),
-        api.get(API_ENDPOINTS.clients.pendingApprovals, { ...dataRequestConfig, params: { ...dataRequestConfig.params, listOnly: true } })
+        api.get(API_ENDPOINTS.clients.pendingApprovals, { ...dataRequestConfig, params: { ...dataRequestConfig.params, listOnly: true } }),
+        api.get(API_ENDPOINTS.clients.list, { ...dataRequestConfig, params: { ...dataRequestConfig.params, paginated: true, directory: true, page: 1, limit: 1 } })
       ]);
 
       const meResponse = meResult.status === 'fulfilled' ? meResult.value : null;
@@ -1114,11 +1117,13 @@ export default function PendingApproval({ embedded = false, companyOnly = false 
 
       const snapshot = {
         currentUser: meResponse?.data?.user || currentUser || cached?.currentUser || cachedApprovalData?.currentUser || null,
+        totalClientCount: directoryResult.status === 'fulfilled' ? (directoryResult.value.data.summary?.total ?? directoryResult.value.data.pagination?.total ?? null) : null,
         pendingClients: applyBulkLeadCreators(approvalsResponse.data.pendingClients || [], crmLeads),
         pendingQuotations: applyBulkQuotationOwners(approvalsResponse.data.pendingQuotations || [], crmLeads),
         debug: approvalsResponse.data.debug || null
       };
       setPendingClients(snapshot.pendingClients);
+      setTotalClientCount(snapshot.totalClientCount);
       setPendingQuotations(snapshot.pendingQuotations);
       setDebugInfo(snapshot.debug);
       console.info('[PendingApproval:loaded]', {
@@ -1137,6 +1142,7 @@ export default function PendingApproval({ embedded = false, companyOnly = false 
       if (isSoftApprovalLoadError(err)) {
         const fallback = cached || cachedApprovalData || {};
         setPendingClients(fallback.pendingClients || []);
+        setTotalClientCount(fallback.totalClientCount ?? null);
         setPendingQuotations(fallback.pendingQuotations || []);
         setDebugInfo({
           source: 'browser-cache-fallback',
@@ -1681,7 +1687,7 @@ export default function PendingApproval({ embedded = false, companyOnly = false 
           {(loading || poLoading) && <div className="sr-only" aria-live="polite">{poLoading ? 'Refreshing PO approvals...' : 'Refreshing approval data...'}</div>}
 
           {!embedded && <div className="pending-metrics">
-            {canViewClients && <Metric icon={Users} label={canApproveClients && !isComplianceApprovalView ? 'Pending Clients' : 'Client Decisions'} value={canApproveClients && !isComplianceApprovalView ? pendingClientReviewCount : companyClients.length} hint={canApproveClients && !isComplianceApprovalView ? `${companyClients.length} client approval records total` : 'Compliance results'} tone="mint" onClick={() => openMetric('clients', canApproveClients && !isComplianceApprovalView ? 'PENDING' : 'all')} />}
+            {canViewClients && <Metric icon={Users} label={canApproveClients && !isComplianceApprovalView ? 'Pending Clients' : 'Client Decisions'} value={canApproveClients && !isComplianceApprovalView ? pendingClientReviewCount : companyClients.length} hint={canApproveClients && !isComplianceApprovalView ? '' : 'Compliance results'} tone="mint" onClick={() => openMetric('clients', canApproveClients && !isComplianceApprovalView ? 'PENDING' : 'all')} />}
             {!isComplianceApprovalView && <Metric icon={FileText} label="Pending Quotations" value={pendingQuotations.filter((row) => getApprovalStatus(row) === 'PENDING').length} hint="Needs your review" tone="blue" onClick={() => openMetric('quotations')} />}
             {!isComplianceApprovalView && <Metric icon={Users} label="Special Approvals" value={duplicateLeadApprovals.filter((row) => getApprovalStatus(row) === 'PENDING').length} hint="Lead review" tone="mint" onClick={() => openMetric('duplicates')} />}
             {!isComplianceApprovalView && <Metric icon={Users} label="Royalty Claims" value={royaltyApprovals.filter((row) => getApprovalStatus(row) === 'PENDING').length} hint="Ratio review" tone="blue" onClick={() => openMetric('royalty')} />}
@@ -1894,7 +1900,7 @@ export default function PendingApproval({ embedded = false, companyOnly = false 
               </ApprovalTable>
             ) : activeTab === 'clients' ? (
               <ApprovalTable
-                title={statusFilter === 'CHANGES_REQUIRED' ? 'Return for Correction' : canApproveClients ? 'Pending Clients' : 'Client Compliance Decisions'}
+                title={({ PENDING: 'Pending Clients', PARTIALLY_APPROVED: 'Partially Approved Clients', APPROVED: 'Approved Clients', REJECTED: 'Rejected Clients', CHANGES_REQUIRED: 'Return for Correction' })[statusFilter] || 'Client Compliance Decisions'}
                 columns={['Client Name', 'Applicant Type', 'Sub Applicant Type', 'Application Type', 'Approval Status', 'Decision By', 'Decision Remarks', 'Service Offered', 'Service Category', 'Assigned Staff', 'Request Date', 'Actions']}
                 emptyText={canApproveClients ? 'No pending clients found.' : 'No client compliance decisions found.'}
                 page={clientPage}
