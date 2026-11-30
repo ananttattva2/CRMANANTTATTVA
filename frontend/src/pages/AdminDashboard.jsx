@@ -4015,7 +4015,8 @@ function operationsAssignmentRows(rows, assignedClients) {
     }
     return { ...previous, ...client, data }
   })
-  const normalized = buildOperationsRows({ clients })
+  const leads = [...new Map(clients.map(client => client.selectedLead).filter(lead => lead && typeof lead === 'object').map(lead => [String(lead._id || lead.id || lead.leadCode), lead])).values()]
+  const normalized = buildOperationsRows({ clients, leads })
   return normalized.map(row => {
     const previous = existing.get(String(row.client?._id || row.id))
     return {
