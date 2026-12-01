@@ -8,7 +8,7 @@ const { serviceWorkspaces } = require('../src/services/clientPortalWorkspaces');
 for (const applicant of ['Producer', 'Importer', 'Brand Owner']) test(`${applicant} templates match its workspace and purchase/sales uploads remain scoped`, async () => {
   const lead = { _id: 'lead1', serviceSelections: [{ assignedServiceId: 'ar', subApplicantType: applicant, servicesOffered: 'Annual Return Filling' }], assignments: [{ assignedServiceId: 'ar', closedAt: '2026-01-01', poYearRows: ['2025-26','2026-27'].map(annualReturnYear => ({ fy: '2026-27', annualReturnYear, poNumber: '003' })) }] };
   const client = { ...lead, company: 'KHATRI PLASTIC INDUSTRIES PVT LTD', services: lead.serviceSelections, serviceWorkspaces: serviceWorkspaces(lead), spoc: { name: 'Assigned SPOC' } };
-  const bundle = await esbuild.build({ stdin: { resolveDir: path.resolve(__dirname, '../../frontend'), loader: 'jsx', contents: `import React from 'react';import {createRoot} from 'react-dom/client';import Workspace from './src/components/clientPortal/ApplicantWorkspace.jsx';const client=${JSON.stringify(client)};window.fixtureClient=client;const api={get:async()=>({data:window.files||[]}),post:async(url,body)=>{const context=client.serviceWorkspaces.find(row=>row.serviceKey===body.get('serviceKey'));const row={_id:String(Date.now()),lead:client._id,kind:url.split('/').at(-1),name:body.get('file').name,applicantType:body.get('applicantType'),dataType:body.get('dataType'),serviceKey:body.get('serviceKey'),serviceContext:context,notificationStatus:'sent',size:5,uploadedAt:new Date().toISOString(),url:'https://files.test/data.xlsx'};window.files=[...(window.files||[]),row];window.lastUpload=row;return {data:row}}};createRoot(document.getElementById('root')).render(<Workspace clients={[client]} api={api} token="test" onViewFile={()=>{}} Table={()=>null} Section={({children})=><section>{children}</section>}/>);` }, bundle: true, write: false, format: 'iife', platform: 'browser' });
+  const bundle = await esbuild.build({ stdin: { resolveDir: path.resolve(__dirname, '../../frontend'), loader: 'jsx', contents: `import React from 'react';import {createRoot} from 'react-dom/client';import Workspace from './src/components/clientPortal/ApplicantWorkspace.jsx';const client=${JSON.stringify(client)};window.fixtureClient=client;const api={get:async()=>({data:window.files||[]}),post:async(url,body)=>{if(window.invalidExcel){const error=new Error('Validation failed');error.response={data:{error:'Excel validation failed. Fix the issue below.',validation:{valid:false,rowCount:1,totalErrors:1,errors:[{sheet:'Template',row:2,cell:'A2',column:'Registration Type',value:'INVALID',message:'Select a dropdown value.',allowed:['UnRegistered']}]}}};throw error;}const context=client.serviceWorkspaces.find(row=>row.serviceKey===body.get('serviceKey'));const row={_id:String(Date.now()),lead:client._id,kind:url.split('/').at(-1),name:body.get('file').name,applicantType:body.get('applicantType'),dataType:body.get('dataType'),serviceKey:body.get('serviceKey'),serviceContext:context,notificationStatus:'sent',size:5,uploadedAt:new Date().toISOString(),url:'https://files.test/data.xlsx'};window.files=[...(window.files||[]),row];window.lastUpload=row;return {data:{...row,...(row.kind==='excel'?{validation:{valid:true,rowCount:1,totalErrors:0,errors:[],template:'Matching applicant template',sheet:'Template'}}:{})}}}};createRoot(document.getElementById('root')).render(<Workspace clients={[client]} api={api} token="test" onViewFile={()=>{}} Table={()=>null} Section={({children})=><section>{children}</section>}/>);` }, bundle: true, write: false, format: 'iife', platform: 'browser' });
   const { default: puppeteer } = await import('puppeteer');
   const browser = await puppeteer.launch({ headless: true, ...(process.env.QUOTATION_CHROME_PATH ? { executablePath: process.env.QUOTATION_CHROME_PATH } : {}), args: process.platform === 'linux' ? ['--no-sandbox'] : [] });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'portal-service-ui-'));
@@ -30,12 +30,26 @@ for (const applicant of ['Producer', 'Importer', 'Brand Owner']) test(`${applica
     await page.screenshot({ path: path.resolve(__dirname, `../../reports/client-portal-templates-${applicant.replaceAll(' ', '-')}-mobile.png`), fullPage: true });
     await page.setViewport({ width: 1440, height: 1000 });
     const key = client.serviceWorkspaces[0].serviceKey;
+    await page.evaluate(() => { window.invalidExcel = true; });
+    await (await page.$$('input[type=file]'))[0].uploadFile(file);
+    await (await page.$$('.cp-upload-form .cp-upload-submit'))[0].click();
+    await page.waitForSelector('.cp-excel-validation tbody tr');
+    assert.ok(await page.$eval('.cp-excel-validation', element => ['A2', 'Registration Type', 'INVALID', 'Nothing was uploaded'].every(text => element.textContent.includes(text))));
+    await page.click('.cp-excel-validation details summary');
+    assert.ok(await page.$eval('.cp-excel-validation details', element => element.textContent.includes('UnRegistered')));
+    assert.equal(await page.$$('.cp-upload-history').then(rows => rows.length), 0);
+    await page.setViewport({ width: 390, height: 844 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+    await page.screenshot({ path: path.resolve(__dirname, `../../reports/client-portal-validation-${applicant.replaceAll(' ', '-')}-mobile.png`), fullPage: true });
+    await page.setViewport({ width: 1440, height: 1000 });
+    await page.evaluate(() => { window.invalidExcel = false; });
     for (const [index, dataType] of ['purchase','sales'].entries()) {
       const inputs = await page.$$('input[type=file]'); await inputs[index].uploadFile(file);
       const buttons = await page.$$('.cp-upload-form .cp-upload-submit'); await buttons[index].click();
       await page.waitForFunction(type => window.lastUpload?.dataType === type, {}, dataType);
       const saved = await page.evaluate(() => window.lastUpload); assert.equal(saved.serviceKey, key); assert.equal(saved.serviceContext.annualReturnYear, '2025-26'); assert.equal(saved.serviceContext.poNumber, '003');
     }
+    assert.ok(await page.evaluate(() => document.body.textContent.includes('Excel validation passed')));
     assert.equal(await page.evaluate(() => document.body.textContent.includes('PO Year')), false);
     await page.evaluate(() => [...document.querySelectorAll('.cp-workspace-tabs button')].find(button => button.textContent.includes('PO Upload')).click());
     await page.waitForFunction(() => document.querySelector('.cp-upload-panel')?.textContent.includes('Upload a purchase order'));

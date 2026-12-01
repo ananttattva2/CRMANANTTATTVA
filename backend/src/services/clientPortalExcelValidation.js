@@ -1,0 +1,70 @@
+const ExcelJS = require('exceljs');
+const schemas = require('../data/cpcbTemplateRules.json');
+const normalize = value => String(value ?? '').trim().replace(/\s+/g, ' ');
+const applicantKey = value => String(value || '').toLowerCase().replace(/[^a-z]/g, '');
+const valueOf = cell => {
+  const value = cell.value;
+  if (value == null) return '';
+  if (typeof value !== 'object' || value instanceof Date) return value;
+  if (value.richText) return value.richText.map(item => item.text).join('');
+  return value.text ?? value.result ?? '';
+};
+const failure = (message, details = {}) => ({ valid: false, rowCount: 0, totalErrors: 1, errors: [{ sheet: '', row: '', cell: '', column: 'Workbook', value: '', message, allowed: [], ...details }] });
+
+async function validatePortalExcel(buffer, { applicantType, dataType = 'purchase', filename = '' }) {
+  const key = applicantKey(applicantType);
+  const candidates = schemas.filter(schema => key.startsWith(applicantKey(schema.applicantType)) && schema.dataType === dataType);
+  if (!candidates.length) return failure('No supported Excel template is available for this applicant and data category. Contact your account team.');
+  if (!/\.xlsx$/i.test(filename)) return failure('Use the downloaded .xlsx template. Legacy .xls files cannot be validated against this template.');
+  let workbook;
+  try { workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(buffer); }
+  catch { return failure('This Excel workbook could not be read. Download the correct template and upload a valid .xlsx file.'); }
+  const matches = workbook.worksheets.filter(sheet => sheet.state === 'visible').flatMap(sheet => candidates.filter(schema => Object.entries(schema.headers).every(([address, expected]) => normalize(valueOf(sheet.getCell(address))) === normalize(expected))).map(schema => ({ sheet, schema })));
+  if (matches.length !== 1) {
+    const result = failure(`The workbook layout does not match the selected ${applicantType} ${dataType} template. Keep all original column headings and use one of the templates below.`, { allowed: candidates.map(item => item.filename) });
+    if (!matches.length) {
+      const closest = workbook.worksheets.filter(sheet => sheet.state === 'visible').flatMap(sheet => candidates.map(schema => ({ sheet, schema, differences: Object.entries(schema.headers).filter(([address, expected]) => normalize(valueOf(sheet.getCell(address))) !== normalize(expected)) }))).sort((a, b) => a.differences.length - b.differences.length)[0];
+      if (closest) {
+        result.errors = closest.differences.slice(0, 50).map(([address, expected]) => ({ sheet: closest.sheet.name, row: closest.sheet.getCell(address).row, cell: address, column: 'Column heading', value: normalize(valueOf(closest.sheet.getCell(address))), message: 'Restore this heading from the matching template.', allowed: [expected] }));
+        result.totalErrors = closest.differences.length;
+        result.template = closest.schema.filename;
+        result.sheet = closest.sheet.name;
+        result.truncated = closest.differences.length > result.errors.length;
+      }
+    }
+    return result;
+  }
+  const { sheet, schema } = matches[0];
+  if (sheet.rowCount > 50000) return failure('This workbook exceeds 50,000 rows. Split it into smaller files.');
+  const extra = workbook.worksheets.find(other => other !== sheet && other.state === 'visible' && !/^_?lookups$/i.test(other.name) && other.actualRowCount > 0);
+  if (extra) return failure('An extra worksheet contains data outside the selected template. Remove it or upload it separately using the correct template.', { sheet: extra.name });
+  const errors = [];
+  let totalErrors = 0, rowCount = 0;
+  const add = error => { totalErrors++; if (errors.length < 500) errors.push(error); };
+  sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+    if (rowNumber <= schema.headerRows) return;
+    // The statewise sheet already contains states, years and total formulas.
+    // Count only rows with entered quantities, never those prefilled cells.
+    const hasData = row.values.some((value, index) => {
+      if (value == null || index < 1) return false;
+      const formula = typeof value === 'object' && (value.formula || value.sharedFormula);
+      if (schema.headerRows > 1 && (index <= 3 || formula)) return false;
+      const entered = normalize(valueOf(row.getCell(index)));
+      if (formula) return true;
+      return entered !== '' && (schema.headerRows === 1 || entered !== normalize(schema.prefilled?.[row.getCell(index).address]));
+    });
+    if (!hasData) return;
+    rowCount++;
+    for (const rule of schema.rules) {
+      const cell = row.getCell(rule.column);
+      const entered = normalize(valueOf(cell));
+      const formula = cell.value && typeof cell.value === 'object' && (cell.value.formula || cell.value.sharedFormula);
+      if (!formula && ((!entered && rule.allowBlank) || rule.allowed.some(option => normalize(option).toLowerCase() === entered.toLowerCase()))) continue;
+      add({ sheet: sheet.name, row: rowNumber, cell: cell.address, column: rule.field, value: formula ? `=${cell.value.formula || cell.value.sharedFormula}` : entered, message: formula ? 'Select a dropdown value; formulas are not accepted in this column.' : entered ? 'This value is not in the template dropdown list.' : 'Select a value from the template dropdown list.', allowed: rule.allowed });
+    }
+  });
+  if (!rowCount) return failure('No completed data rows were found. Fill the downloaded template before uploading.', { sheet: sheet.name });
+  return { valid: totalErrors === 0, template: schema.filename, sheet: sheet.name, rowCount, totalErrors, errors, truncated: totalErrors > errors.length };
+}
+
+module.exports = { validatePortalExcel };

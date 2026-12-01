@@ -1,0 +1,85 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { validatePortalExcel } = require('../src/services/clientPortalExcelValidation');
+const { filledTemplate } = require('./helpers/portalExcelFixture.cjs');
+const schemas = require('../src/data/cpcbTemplateRules.json');
+const options = schema => ({ applicantType: schema.applicantType, dataType: schema.dataType, filename: 'completed.xlsx' });
+
+test('every supplied purchase/sales template validates using its original rules', async () => {
+  for (const schema of schemas) {
+    const fixture = await filledTemplate(schema.filename);
+    const result = await validatePortalExcel(fixture.buffer, options(schema));
+    assert.equal(result.valid, true, `${schema.filename}: ${JSON.stringify(result.errors)}`);
+    assert.equal(result.rowCount, 1);
+  }
+});
+
+test('all 47 embedded and extended dropdown rules reject unlisted values with exact Excel locations', async () => {
+  let checked = 0;
+  for (const schema of schemas.filter(schema => schema.rules.length)) {
+    const fixture = await filledTemplate(schema.filename);
+    for (const rule of schema.rules) fixture.sheet.getCell(`${rule.column}${fixture.row}`).value = 'INVALID OPTION';
+    const result = await validatePortalExcel(Buffer.from(await fixture.workbook.xlsx.writeBuffer()), options(schema));
+    assert.equal(result.valid, false);
+    assert.equal(result.totalErrors, schema.rules.length);
+    for (const rule of schema.rules) {
+      const error = result.errors.find(error => error.cell === `${rule.column}${fixture.row}`);
+      assert.equal(error.column, rule.field);
+      assert.deepEqual(error.allowed, rule.allowed);
+      assert.equal(error.value, 'INVALID OPTION');
+      assert.equal(error.row, fixture.row);
+      checked++;
+    }
+  }
+  assert.equal(checked, 47);
+});
+
+test('removed rules, edited lookup lists, and pasted rows beyond Excel validation ranges cannot bypass validation', async () => {
+  const fixture = await filledTemplate('Importer procurement-bulk-entry-template.xlsx');
+  fixture.sheet.dataValidations.model = {};
+  fixture.workbook.getWorksheet('_Lookups').getCell('A2').value = 'FAKE COUNTRY';
+  fixture.sheet.getCell('D2').value = 'FAKE COUNTRY';
+  for (const rule of fixture.schema.rules) fixture.sheet.getCell(`${rule.column}600`).value = rule.allowed[0];
+  fixture.sheet.getCell('G600').value = 'FAKE PLASTIC';
+  const result = await validatePortalExcel(Buffer.from(await fixture.workbook.xlsx.writeBuffer()), options(fixture.schema));
+  assert.deepEqual(result.errors.map(error => error.cell).sort(), ['D2', 'G600']);
+  assert.equal(result.rowCount, 2);
+});
+
+test('optional blanks stay optional and dropdown formulas/required blanks are reported', async () => {
+  const fixture = await filledTemplate('Importer_Procurement_Template 1.xlsx');
+  fixture.sheet.getCell('I2').value = null;
+  assert.equal((await validatePortalExcel(Buffer.from(await fixture.workbook.xlsx.writeBuffer()), options(fixture.schema))).valid, true);
+  fixture.sheet.getCell('A2').value = null;
+  fixture.sheet.getCell('G2').value = { formula: '"HDPE"', result: 'HDPE' };
+  const result = await validatePortalExcel(Buffer.from(await fixture.workbook.xlsx.writeBuffer()), options(fixture.schema));
+  assert.deepEqual(result.errors.map(error => error.cell).sort(), ['A2', 'G2']);
+});
+
+test('empty, corrupt, legacy and wrong-applicant/category workbooks fail clearly', async () => {
+  for (const schema of schemas) {
+    const empty = fs.readFileSync(path.resolve(__dirname, '../../frontend/public/templates/cpcb', schema.filename));
+    assert.equal((await validatePortalExcel(empty, options(schema))).valid, false, schema.filename);
+  }
+  const fixture = await filledTemplate('Producer_Procurement_Template 1.xlsx');
+  assert.equal((await validatePortalExcel(fixture.buffer, { ...options(fixture.schema), applicantType: 'Importer', dataType: 'sales' })).valid, false);
+  assert.equal((await validatePortalExcel(Buffer.from('corrupt'), options(fixture.schema))).valid, false);
+  assert.match((await validatePortalExcel(fixture.buffer, { ...options(fixture.schema), filename: 'old.xls' })).errors[0].message, /xlsx/);
+});
+
+
+test('changed column headings show exact header cells and large error reports are bounded without hiding their total', async () => {
+  const fixture = await filledTemplate('Brand Owner_Procurement_Template 1.xlsx');
+  fixture.sheet.getCell('D1').value = 'Other field';
+  let result = await validatePortalExcel(Buffer.from(await fixture.workbook.xlsx.writeBuffer()), options(fixture.schema));
+  assert.equal(result.errors[0].cell, 'D1');
+  assert.deepEqual(result.errors[0].allowed, ['State']);
+  fixture.sheet.getCell('D1').value = 'State';
+  for (let row = 2; row < 102; row++) for (const rule of fixture.schema.rules) fixture.sheet.getCell(`${rule.column}${row}`).value = 'INVALID';
+  result = await validatePortalExcel(Buffer.from(await fixture.workbook.xlsx.writeBuffer()), options(fixture.schema));
+  assert.equal(result.totalErrors, fixture.schema.rules.length * 100);
+  assert.equal(result.errors.length, 500);
+  assert.equal(result.truncated, true);
+});

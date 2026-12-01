@@ -1,4 +1,5 @@
 const test = require('node:test');
+const { filledTemplate } = require('./helpers/portalExcelFixture.cjs');
 const assert = require('node:assert/strict');
 const Lead = require('../src/models/Lead');
 const { applicantTypes, closedServices } = require('../src/services/clientPortalApplicantTypes');
@@ -48,7 +49,7 @@ test('Excel upload retains Applicant Type and saved file when email delivery fai
   delete require.cache[controllerPath];
   try {
     const controller = require(controllerPath), res = response();
-    await controller.create({ params: { lead: '012345678901234567890123', kind: 'excel' }, body: { applicantType: 'Importer' }, clientEmail: 'client@example.com', file: { originalname: 'data.xlsx', buffer: Buffer.from([80,75,3,4]), size: 4 } }, res);
+    await controller.create({ params: { lead: '012345678901234567890123', kind: 'excel' }, body: { applicantType: 'Importer' }, clientEmail: 'client@example.com', file: { originalname: 'data.xlsx', buffer: (await filledTemplate('Importer_Procurement_Template 1.xlsx')).buffer, size: 20000 } }, res);
     assert.equal(res.code, 201); assert.equal(saved.applicantType, 'Importer'); assert.equal(status, 'failed'); assert.equal(res.body.notificationStatus, 'failed'); assert.equal(deleted, false);
   } finally {
     Lead.exists = original.exists; Lead.find = original.find; Upload.create = original.create; Upload.updateOne = original.update; notifications.notifyUpload = original.notify;
