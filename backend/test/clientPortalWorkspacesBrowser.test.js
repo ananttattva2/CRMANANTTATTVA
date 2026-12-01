@@ -38,6 +38,13 @@ for (const applicant of ['Producer', 'Importer', 'Brand Owner']) test(`${applica
     await page.click('.cp-excel-validation details summary');
     assert.ok(await page.$eval('.cp-excel-validation details', element => element.textContent.includes('UnRegistered')));
     assert.equal(await page.$$('.cp-upload-history').then(rows => rows.length), 0);
+    await page.evaluate(() => [...document.querySelectorAll('.cp-excel-validation [role=tab]')].find(button => button.textContent === 'Summary').click());
+    await page.waitForSelector('table[aria-label="Column validation summary"]');
+    assert.equal(await page.$$eval('.cp-validation-summary-table tbody tr', rows => rows.length), 2);
+    assert.equal(await page.$eval('.cp-validation-summary-table .cp-summary-error-row th', cell => cell.textContent), 'Registration Type');
+    assert.equal(await page.$eval('.cp-validation-summary-table tbody tr:last-child .cp-summary-status', cell => cell.textContent), 'Passed');
+    await page.evaluate(() => Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {}))));
+    await page.screenshot({ path: path.resolve(__dirname, `../../reports/client-portal-summary-table-${applicant.replaceAll(' ', '-')}.png`), fullPage: false });
     await page.evaluate(() => [...document.querySelectorAll('.cp-excel-validation [role=tab]')].find(button => button.textContent === 'Data preview').click());
     await page.waitForSelector('.cp-validation-dialog td.is-invalid');
     assert.equal(await page.$eval('.cp-validation-dialog td.is-invalid', cell => cell.textContent), 'INVALID');
