@@ -38,6 +38,19 @@ async function validatePortalExcel(buffer, { applicantType, dataType = 'purchase
   if (sheet.rowCount > 50000) return failure('This workbook exceeds 50,000 rows. Split it into smaller files.');
   const extra = workbook.worksheets.find(other => other !== sheet && other.state === 'visible' && !/^_?lookups$/i.test(other.name) && other.actualRowCount > 0);
   if (extra) return failure('An extra worksheet contains data outside the selected template. Remove it or upload it separately using the correct template.', { sheet: extra.name });
+  const headerColumns = new Map();
+  for (const [address, label] of Object.entries(schema.headers)) {
+    const column = address.replace(/\d+$/, '');
+    headerColumns.set(column, [...(headerColumns.get(column) || []), label]);
+  }
+  const fields = [...headerColumns].map(([column, labels]) => ({ column, label: [...new Set(labels)].join(' / '), checked: 0, invalid: 0, filled: 0 }));
+  const additionalRules = fields.flatMap(field => {
+    const label = field.label.toLowerCase().replace(/[^a-z]/g, '');
+    if (['nameoftheentity', 'entityname', 'address'].includes(label)) return [{ column: field.column, field: field.label, pattern: /^[\p{L}\p{N} ]+$/u, message: 'Use letters, numbers and spaces only. Special characters are not allowed.' }];
+    if (label === 'mobilenumber') return [{ column: field.column, field: field.label, pattern: /^\d{10}$/, message: 'Enter exactly 10 digits, without spaces, country code or special characters.' }];
+    return [];
+  });
+  const preview = [];
   const errors = [];
   let totalErrors = 0, rowCount = 0;
   const add = error => { totalErrors++; if (errors.length < 500) errors.push(error); };
@@ -55,16 +68,35 @@ async function validatePortalExcel(buffer, { applicantType, dataType = 'purchase
     });
     if (!hasData) return;
     rowCount++;
+    const rowErrors = new Set();
     for (const rule of schema.rules) {
       const cell = row.getCell(rule.column);
       const entered = normalize(valueOf(cell));
       const formula = cell.value && typeof cell.value === 'object' && (cell.value.formula || cell.value.sharedFormula);
       if (!formula && ((!entered && rule.allowBlank) || rule.allowed.some(option => normalize(option).toLowerCase() === entered.toLowerCase()))) continue;
+      rowErrors.add(rule.column);
       add({ sheet: sheet.name, row: rowNumber, cell: cell.address, column: rule.field, value: formula ? `=${cell.value.formula || cell.value.sharedFormula}` : entered, message: formula ? 'Select a dropdown value; formulas are not accepted in this column.' : entered ? 'This value is not in the template dropdown list.' : 'Select a value from the template dropdown list.', allowed: rule.allowed });
     }
+    for (const rule of additionalRules) {
+      const cell = row.getCell(rule.column);
+      const raw = String(valueOf(cell) ?? '').trim();
+      const formula = cell.value && typeof cell.value === 'object' && (cell.value.formula || cell.value.sharedFormula);
+      if (!formula && rule.pattern.test(raw)) continue;
+      rowErrors.add(rule.column);
+      add({ sheet: sheet.name, row: rowNumber, cell: cell.address, column: rule.field, value: raw, message: rule.message, allowed: [] });
+    }
+    const cells = fields.map(field => {
+      const checked = schema.rules.some(rule => rule.column === field.column) || additionalRules.some(rule => rule.column === field.column);
+      const value = normalize(valueOf(row.getCell(field.column)));
+      if (value) field.filled++;
+      if (checked) field.checked++;
+      if (rowErrors.has(field.column)) field.invalid++;
+      return { column: field.column, value, checked, valid: !rowErrors.has(field.column) };
+    });
+    if (preview.length < 20) preview.push({ row: rowNumber, cells });
   });
   if (!rowCount) return failure('No completed data rows were found. Fill the downloaded template before uploading.', { sheet: sheet.name });
-  return { valid: totalErrors === 0, template: schema.filename, sheet: sheet.name, rowCount, totalErrors, errors, truncated: totalErrors > errors.length };
+  return { valid: totalErrors === 0, template: schema.filename, sheet: sheet.name, rowCount, totalErrors, errors, columns: fields, preview, truncated: totalErrors > errors.length };
 }
 
 module.exports = { validatePortalExcel };

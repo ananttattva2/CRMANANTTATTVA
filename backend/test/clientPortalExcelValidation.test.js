@@ -42,6 +42,8 @@ test('removed rules, edited lookup lists, and pasted rows beyond Excel validatio
   fixture.workbook.getWorksheet('_Lookups').getCell('A2').value = 'FAKE COUNTRY';
   fixture.sheet.getCell('D2').value = 'FAKE COUNTRY';
   for (const rule of fixture.schema.rules) fixture.sheet.getCell(`${rule.column}600`).value = rule.allowed[0];
+  for (const address of Object.keys(fixture.schema.headers)) { const column = address.replace(/\d+$/, ''); fixture.sheet.getCell(`${column}600`).value = fixture.sheet.getCell(`${column}2`).value; }
+  fixture.sheet.getCell('D600').value = fixture.schema.rules.find(rule => rule.column === 'D').allowed[0];
   fixture.sheet.getCell('G600').value = 'FAKE PLASTIC';
   const result = await validatePortalExcel(Buffer.from(await fixture.workbook.xlsx.writeBuffer()), options(fixture.schema));
   assert.deepEqual(result.errors.map(error => error.cell).sort(), ['D2', 'G600']);
@@ -77,9 +79,28 @@ test('changed column headings show exact header cells and large error reports ar
   assert.equal(result.errors[0].cell, 'D1');
   assert.deepEqual(result.errors[0].allowed, ['State']);
   fixture.sheet.getCell('D1').value = 'State';
-  for (let row = 2; row < 102; row++) for (const rule of fixture.schema.rules) fixture.sheet.getCell(`${rule.column}${row}`).value = 'INVALID';
+  for (let row = 2; row < 102; row++) { for (const rule of fixture.schema.rules) fixture.sheet.getCell(`${rule.column}${row}`).value = 'INVALID'; fixture.sheet.getCell(`C${row}`).value = 'Valid Entity'; fixture.sheet.getCell(`E${row}`).value = 'Plot 12'; fixture.sheet.getCell(`F${row}`).value = '9876543210'; }
   result = await validatePortalExcel(Buffer.from(await fixture.workbook.xlsx.writeBuffer()), options(fixture.schema));
   assert.equal(result.totalErrors, fixture.schema.rules.length * 100);
   assert.equal(result.errors.length, 500);
   assert.equal(result.truncated, true);
+});
+
+
+test('entity names and addresses reject special characters and mobile numbers require exactly ten digits', async () => {
+  const fixture = await filledTemplate('Importer_Procurement_Template 1.xlsx');
+  for (const mobile of ['12345', '12345678901', '+919876543210', '98765 43210', '98abc43210']) {
+    fixture.sheet.getCell('C2').value = 'Entity & Co';
+    fixture.sheet.getCell('E2').value = 'Plot 12, Road #3';
+    fixture.sheet.getCell('F2').value = mobile;
+    const result = await validatePortalExcel(Buffer.from(await fixture.workbook.xlsx.writeBuffer()), options(fixture.schema));
+    assert.deepEqual(result.errors.map(error => error.cell).sort(), ['C2', 'E2', 'F2']);
+    assert.equal(result.columns.find(column => column.column === 'F').invalid, 1);
+    assert.equal(result.preview[0].cells.find(cell => cell.column === 'F').valid, false);
+  }
+  fixture.sheet.getCell('C2').value = 'Entity 123'; fixture.sheet.getCell('E2').value = 'Plot 12 Road 3'; fixture.sheet.getCell('F2').value = '0123456789';
+  const result = await validatePortalExcel(Buffer.from(await fixture.workbook.xlsx.writeBuffer()), options(fixture.schema));
+  assert.equal(result.valid, true);
+  assert.equal(result.columns.find(column => column.column === 'F').checked, 1);
+  assert.equal(result.preview[0].cells.find(cell => cell.column === 'F').valid, true);
 });

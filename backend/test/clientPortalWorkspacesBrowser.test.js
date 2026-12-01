@@ -8,7 +8,7 @@ const { serviceWorkspaces } = require('../src/services/clientPortalWorkspaces');
 for (const applicant of ['Producer', 'Importer', 'Brand Owner']) test(`${applicant} templates match its workspace and purchase/sales uploads remain scoped`, async () => {
   const lead = { _id: 'lead1', serviceSelections: [{ assignedServiceId: 'ar', subApplicantType: applicant, servicesOffered: 'Annual Return Filling' }], assignments: [{ assignedServiceId: 'ar', closedAt: '2026-01-01', poYearRows: ['2025-26','2026-27'].map(annualReturnYear => ({ fy: '2026-27', annualReturnYear, poNumber: '003' })) }] };
   const client = { ...lead, company: 'KHATRI PLASTIC INDUSTRIES PVT LTD', services: lead.serviceSelections, serviceWorkspaces: serviceWorkspaces(lead), spoc: { name: 'Assigned SPOC' } };
-  const bundle = await esbuild.build({ stdin: { resolveDir: path.resolve(__dirname, '../../frontend'), loader: 'jsx', contents: `import React from 'react';import {createRoot} from 'react-dom/client';import Workspace from './src/components/clientPortal/ApplicantWorkspace.jsx';const client=${JSON.stringify(client)};window.fixtureClient=client;const api={get:async()=>({data:window.files||[]}),post:async(url,body)=>{if(window.invalidExcel){const error=new Error('Validation failed');error.response={data:{error:'Excel validation failed. Fix the issue below.',validation:{valid:false,rowCount:1,totalErrors:1,errors:[{sheet:'Template',row:2,cell:'A2',column:'Registration Type',value:'INVALID',message:'Select a dropdown value.',allowed:['UnRegistered']}]}}};throw error;}const context=client.serviceWorkspaces.find(row=>row.serviceKey===body.get('serviceKey'));const row={_id:String(Date.now()),lead:client._id,kind:url.split('/').at(-1),name:body.get('file').name,applicantType:body.get('applicantType'),dataType:body.get('dataType'),serviceKey:body.get('serviceKey'),serviceContext:context,notificationStatus:'sent',size:5,uploadedAt:new Date().toISOString(),url:'https://files.test/data.xlsx'};window.files=[...(window.files||[]),row];window.lastUpload=row;return {data:{...row,...(row.kind==='excel'?{validation:{valid:true,rowCount:1,totalErrors:0,errors:[],template:'Matching applicant template',sheet:'Template'}}:{})}}}};createRoot(document.getElementById('root')).render(<Workspace clients={[client]} api={api} token="test" onViewFile={()=>{}} Table={()=>null} Section={({children})=><section>{children}</section>}/>);` }, bundle: true, write: false, format: 'iife', platform: 'browser' });
+  const bundle = await esbuild.build({ stdin: { resolveDir: path.resolve(__dirname, '../../frontend'), loader: 'jsx', contents: `import React from 'react';import {createRoot} from 'react-dom/client';import Workspace from './src/components/clientPortal/ApplicantWorkspace.jsx';const client=${JSON.stringify(client)};window.fixtureClient=client;const api={get:async()=>({data:window.files||[]}),post:async(url,body)=>{if(window.invalidExcel){const error=new Error('Validation failed');error.response={data:{error:'Excel validation failed. Fix the issue below.',validation:{valid:false,rowCount:1,totalErrors:1,columns:[{column:'A',label:'Registration Type',checked:1,invalid:1,filled:1},{column:'C',label:'Name of the Entity',checked:1,invalid:0,filled:1}],preview:[{row:2,cells:[{column:'A',value:'INVALID',checked:true,valid:false},{column:'C',value:'Valid Entity',checked:true,valid:true}]}],errors:[{sheet:'Template',row:2,cell:'A2',column:'Registration Type',value:'INVALID',message:'Select a dropdown value.',allowed:['UnRegistered']}]}}};throw error;}const context=client.serviceWorkspaces.find(row=>row.serviceKey===body.get('serviceKey'));const row={_id:String(Date.now()),lead:client._id,kind:url.split('/').at(-1),name:body.get('file').name,applicantType:body.get('applicantType'),dataType:body.get('dataType'),serviceKey:body.get('serviceKey'),serviceContext:context,notificationStatus:'sent',size:5,uploadedAt:new Date().toISOString(),url:'https://files.test/data.xlsx'};window.files=[...(window.files||[]),row];window.lastUpload=row;return {data:{...row,...(row.kind==='excel'?{validation:{valid:true,rowCount:1,totalErrors:0,errors:[],template:'Matching applicant template',sheet:'Template'}}:{})}}}};createRoot(document.getElementById('root')).render(<Workspace clients={[client]} api={api} token="test" onViewFile={()=>{}} Table={()=>null} Section={({children})=><section>{children}</section>}/>);` }, bundle: true, write: false, format: 'iife', platform: 'browser' });
   const { default: puppeteer } = await import('puppeteer');
   const browser = await puppeteer.launch({ headless: true, ...(process.env.QUOTATION_CHROME_PATH ? { executablePath: process.env.QUOTATION_CHROME_PATH } : {}), args: process.platform === 'linux' ? ['--no-sandbox'] : [] });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'portal-service-ui-'));
@@ -38,15 +38,27 @@ for (const applicant of ['Producer', 'Importer', 'Brand Owner']) test(`${applica
     await page.click('.cp-excel-validation details summary');
     assert.ok(await page.$eval('.cp-excel-validation details', element => element.textContent.includes('UnRegistered')));
     assert.equal(await page.$$('.cp-upload-history').then(rows => rows.length), 0);
+    await page.evaluate(() => [...document.querySelectorAll('.cp-excel-validation [role=tab]')].find(button => button.textContent === 'Data preview').click());
+    await page.waitForSelector('.cp-validation-dialog td.is-invalid');
+    assert.equal(await page.$eval('.cp-validation-dialog td.is-invalid', cell => cell.textContent), 'INVALID');
+    assert.equal(await page.$eval('.cp-validation-dialog td.is-valid', cell => cell.textContent), 'Valid Entity');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.cp-validation-overlay'));
+    await page.click('.cp-validation-review');
+    await page.waitForSelector('.cp-validation-dialog');
+
     await page.setViewport({ width: 390, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
     await page.screenshot({ path: path.resolve(__dirname, `../../reports/client-portal-validation-${applicant.replaceAll(' ', '-')}-mobile.png`), fullPage: true });
     await page.setViewport({ width: 1440, height: 1000 });
+    await page.click('[aria-label="Close validation report"]');
     await page.evaluate(() => { window.invalidExcel = false; });
     for (const [index, dataType] of ['purchase','sales'].entries()) {
       const inputs = await page.$$('input[type=file]'); await inputs[index].uploadFile(file);
       const buttons = await page.$$('.cp-upload-form .cp-upload-submit'); await buttons[index].click();
       await page.waitForFunction(type => window.lastUpload?.dataType === type, {}, dataType);
+      await page.waitForSelector('[aria-label="Close validation report"]');
+      await page.click('[aria-label="Close validation report"]');
       const saved = await page.evaluate(() => window.lastUpload); assert.equal(saved.serviceKey, key); assert.equal(saved.serviceContext.annualReturnYear, '2025-26'); assert.equal(saved.serviceContext.poNumber, '003');
     }
     assert.ok(await page.evaluate(() => document.body.textContent.includes('Excel validation passed')));
