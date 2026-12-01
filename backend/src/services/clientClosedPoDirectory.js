@@ -1,8 +1,8 @@
 const Lead = require('../models/Lead');
 const { servicesClientFilter } = require('./financeApprovedClients');
 const { serviceClosureSummary, serviceClosureRows, staffedPoClosure } = require('../../../shared/leadPoClosure.cjs');
-async function closedPoClientFilter(LeadModel = Lead, { requireStaff = false } = {}) {
-  const leads = await LeadModel.find({ $or: [
+async function closedPoClientFilter(LeadModel = Lead, { requireStaff = false, leadFilter = null } = {}) {
+  const closureFilter = { $or: [
     { closedAt: { $exists: true, $ne: null } }, { closedBy: { $exists: true, $ne: null } },
     { permanentClosedAt: { $exists: true, $nin: ['', null] } },
     { closedByText: { $exists: true, $nin: ['', null] } },
@@ -13,7 +13,8 @@ async function closedPoClientFilter(LeadModel = Lead, { requireStaff = false } =
     { 'serviceSelections.closedAt': { $exists: true, $nin: ['', null] } },
     { 'serviceSelections.closedByText': { $exists: true, $nin: ['', null] } },
     { 'serviceSelections.closedBy': { $exists: true, $ne: null } }
-  ] }).select('assignedServiceId assignedTo assignedToText assignedToEmail assignedStaff assignedStaffText assignedStaffEmail assignments.assignedTo assignments.assignedToText assignments.assignedToEmail assignments.assignedStaff assignments.assignedStaffText assignments.assignedStaffEmail leadCode closedAt closedBy closedByText permanentClosedAt poStatus poApprovalStatus poYearRows.poNumber poYearRows.poFileUrl originalPoDetails serviceSelections.assignedServiceId serviceSelections.serviceAssignmentId serviceSelections.closedAt serviceSelections.closedBy serviceSelections.closedByText serviceSelections.poStatus serviceSelections.poApprovalStatus serviceSelections.poYearRows.poNumber serviceSelections.poYearRows.poFileUrl serviceSelections.originalPoDetails.poNumber assignments.assignedServiceId assignments.serviceAssignmentId assignments.closedAt assignments.closedBy assignments.closedByText assignments.permanentClosedAt assignments.poStatus assignments.poApprovalStatus assignments.poYearRows.poNumber assignments.poYearRows.poFileUrl assignments.poYearRows.poProofUrl assignments.originalPoDetails').lean();
+  ] };
+  const leads = await LeadModel.find(leadFilter ? { $and: [closureFilter, leadFilter] } : closureFilter).select('assignedServiceId assignedTo assignedToText assignedToEmail assignedStaff assignedStaffText assignedStaffEmail assignments.assignedTo assignments.assignedToText assignments.assignedToEmail assignments.assignedStaff assignments.assignedStaffText assignments.assignedStaffEmail leadCode closedAt closedBy closedByText permanentClosedAt poStatus poApprovalStatus poYearRows.poNumber poYearRows.poFileUrl originalPoDetails serviceSelections.assignedServiceId serviceSelections.serviceAssignmentId serviceSelections.closedAt serviceSelections.closedBy serviceSelections.closedByText serviceSelections.poStatus serviceSelections.poApprovalStatus serviceSelections.poYearRows.poNumber serviceSelections.poYearRows.poFileUrl serviceSelections.originalPoDetails.poNumber assignments.assignedServiceId assignments.serviceAssignmentId assignments.closedAt assignments.closedBy assignments.closedByText assignments.permanentClosedAt assignments.poStatus assignments.poApprovalStatus assignments.poYearRows.poNumber assignments.poYearRows.poFileUrl assignments.poYearRows.poProofUrl assignments.originalPoDetails').lean();
   if (requireStaff) {
     return servicesClientFilter(leads.flatMap(lead => {
       const services = serviceClosureRows(lead);

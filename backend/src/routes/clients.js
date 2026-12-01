@@ -39,6 +39,7 @@ router.get('/discovery/services', requireAuth, clientCtrl.listClientMasterServic
 router.get('/discovery/catalog', requireAuth, clientCtrl.listClientMasterCatalog);
 router.get('/pending-approvals/clients/:id/applicants', requireAuth, requireRoles(CLIENT_APPROVAL_ROLES), clientCtrl.listClientReviewApplicants);
 router.get('/pending-approvals', requireAuth, cacheRead, clientCtrl.listPendingApprovals);
+router.put('/:id/annual-return-summary/:year/proof', requireAuth, require('../controllers/clientAnnualSummaryController').saveProof);
 router.get('/:id/annual-return-summary', requireAuth, require('../controllers/clientAnnualSummaryController').get);
 router.get('/:id/registration-tracker', requireAuth, require('../controllers/registrationTrackerController').get);
 router.put('/:id/registration-tracker', requireAuth, require('../controllers/registrationTrackerController').save);

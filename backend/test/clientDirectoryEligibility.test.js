@@ -23,6 +23,6 @@ test('the staff-ready directory includes only the closed and staffed service of 
 test('Client Master and both Approval Center client paths share the directory eligibility rule', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../src/controllers/clientController.js'), 'utf8');
   const directory = fs.readFileSync(path.resolve(__dirname, '../src/services/clientDirectoryEligibility.js'), 'utf8');
-  assert.equal(source.split("require('../services/clientDirectoryEligibility').clientDirectoryEligibilityFilter()").length - 1, 3);
+  assert.equal(source.split("require('../services/clientDirectoryEligibility').clientDirectoryEligibilityFilter(").length - 1, 3);
   assert.match(directory, /closedPoClientFilter\(undefined, \{ requireStaff: true \}\)/);
 });

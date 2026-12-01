@@ -1274,7 +1274,7 @@ exports.listClients = async (req, res) => {
     testLeadReferences ? dashboardClientExclusionFilter(testLeadReferences) : {}
   );
   if (req.query.directory === 'true') {
-    baseFilter = combineAccessFilters(baseFilter, await require('../services/clientDirectoryEligibility').clientDirectoryEligibilityFilter());
+    baseFilter = combineAccessFilters(baseFilter, await require('../services/clientDirectoryEligibility').clientDirectoryEligibilityFilter({ search: req.query.search, baseFilter }));
   }
   const paginated = req.query.page !== undefined || req.query.limit !== undefined || req.query.paginated === 'true';
 
@@ -1425,7 +1425,10 @@ exports.listClients = async (req, res) => {
   const projection = inclusionProjection([
     '_id', 'selectedLead', 'assignedServiceId', 'companyIdentity', 'adminControls',
     'workflowStatus', 'createdBy', 'createdAt', 'updatedAt', 'submittedAt', 'serviceAllocations',
-    'data.selectedLead', 'data.assignedServiceId', 'data.selectedLeadSnapshot',
+    'data.selectedLead', 'data.assignedServiceId',
+    ...(req.query.directory === 'true' && req.query.export !== 'true' && req.query.dashboard !== 'true' && req.query.allocation !== 'true'
+      ? ['id','leadCode','sourceLeadId','company','companyName','applicantType','piboParent','subApplicantType','piboCategory','eprCategory','servicesOffered','assignedServiceId','assignedStaff','assignedStaffText','assignedStaffEmail','createdBy','createdByName','createdByEmail','importedCreatedBy'].map(field => `data.selectedLeadSnapshot.${field}`)
+      : ['data.selectedLeadSnapshot']),
     'data.basic.clientLegalName', 'data.basic.tradeName', 'data.basic.eprCategory',
     'data.basic.piboCategory', 'data.basic.firstAnnualReturnYear',
     'data.registeredAddress.state',
@@ -1463,7 +1466,9 @@ exports.listClients = async (req, res) => {
   const clientRead = () => Client.find(filter).select(projection)
       .populate({
         path: 'selectedLead',
-        select: 'leadCode company status closedAt closedBy closedByText permanentClosedAt poStatus poApprovalStatus poYearRows.poNumber originalPoDetails.poNumber eprCategory applicantType subApplicantType piboParent firstAnnualReturnYearApplicable serviceSelections assignedTo assignedToText assignedStaff assignedStaffText assignedStaffEmail assignments createdBy createdByName createdByEmail createdByCrmUserId importedCreatedBy generatedForUser generatedForName generatedForEmail createdOnBehalfOfUser createdOnBehalfOfName createdOnBehalfOfEmail',
+        select: req.query.directory === 'true' && req.query.export !== 'true' && req.query.dashboard !== 'true' && req.query.allocation !== 'true'
+          ? 'leadCode company status closedAt closedBy closedByText permanentClosedAt poStatus poApprovalStatus eprCategory applicantType subApplicantType piboParent assignedTo assignedToText assignedStaff assignedStaffText assignedStaffEmail assignments.assignedServiceId assignments.assignedTo assignments.assignedToText assignments.assignedStaff assignments.assignedStaffText assignments.closedAt assignments.closedBy assignments.closedByText assignments.poStatus assignments.poApprovalStatus serviceSelections.assignedServiceId serviceSelections.applicantType serviceSelections.subApplicantType serviceSelections.piboCategory serviceSelections.eprCategory serviceSelections.servicesOffered createdBy createdByName createdByEmail createdByCrmUserId importedCreatedBy generatedForUser generatedForName generatedForEmail createdOnBehalfOfUser createdOnBehalfOfName createdOnBehalfOfEmail'
+          : 'leadCode company status closedAt closedBy closedByText permanentClosedAt poStatus poApprovalStatus poYearRows.poNumber originalPoDetails.poNumber eprCategory applicantType subApplicantType piboParent firstAnnualReturnYearApplicable serviceSelections assignedTo assignedToText assignedStaff assignedStaffText assignedStaffEmail assignments createdBy createdByName createdByEmail createdByCrmUserId importedCreatedBy generatedForUser generatedForName generatedForEmail createdOnBehalfOfUser createdOnBehalfOfName createdOnBehalfOfEmail',
         populate: ['createdBy', 'generatedForUser', 'createdOnBehalfOfUser'].map(path => ({ path, select: 'name email' }))
       })
       .populate('createdBy', 'name email role avatarUrl')
@@ -1492,7 +1497,7 @@ exports.listClients = async (req, res) => {
   const [clients, counted, summaryRows] = await Promise.all([
     snapshot ? require('../services/crmCache').getCrmCache().remember(`dashboard-clients:${mongoose.mongo.BSON.EJSON.stringify({ filter, projection, sortBy, sortOrder })}`, clientRead) : clientRead(),
     snapshot ? Promise.resolve(null) : Client.countDocuments(filter),
-    snapshot ? Promise.resolve([]) : summaryRead()
+    snapshot || req.query.includeSummary === 'false' ? Promise.resolve([]) : summaryRead()
   ]);
   const total = counted ?? clients.length;
   if (req.query.export === 'true' && clients.length) {
@@ -1534,7 +1539,7 @@ exports.listClients = async (req, res) => {
       hasNextPage: page < totalPages,
       hasPreviousPage: page > 1
     },
-    summary,
+    ...(req.query.includeSummary === 'false' ? {} : { summary }),
     timings: process.env.API_PERF_TIMINGS === 'true' ? { accessMs, queryMs, totalMs } : undefined
   });
 };

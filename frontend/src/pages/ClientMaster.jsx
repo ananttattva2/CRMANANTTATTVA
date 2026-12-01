@@ -1584,7 +1584,7 @@ export default function ClientMaster() {
   }, [clientSearchQuery]);
 
   useEffect(() => {
-    const requestedClientId = String(location.state?.openClientMasterId || '').trim();
+    const requestedClientId = String(location.state?.openClientMasterId || new URLSearchParams(location.search).get('clientId') || '').trim();
     if (!requestedClientId) return;
     const requestedAssignedServiceId = String(location.state?.openClientMasterAssignedServiceId || '').trim();
     setViewMode('list');
@@ -1592,8 +1592,8 @@ export default function ClientMaster() {
       _id: requestedClientId,
       assignedServiceId: requestedAssignedServiceId
     });
-    navigate('/sales/client-master', { replace: true, state: null });
-  }, [location.state, navigate]);
+    if (!new URLSearchParams(location.search).get('clientId')) navigate('/sales/client-master', { replace: true, state: null });
+  }, [location.state, location.search, navigate]);
 
   useEffect(() => {
     if (loading || !location.state?.fromPendingApproval) return;
@@ -1942,7 +1942,7 @@ export default function ClientMaster() {
     setError('');
     try {
       const response = await api.get(API_ENDPOINTS.clients.list, {
-        params: { paginated: true, directory: true, ...params },
+        params: { paginated: true, directory: true, includeSummary: false, ...params },
         signal: controller.signal
       });
       if (requestId !== directoryRequestRef.current) return;
@@ -1950,8 +1950,7 @@ export default function ClientMaster() {
       setClients(rows);
       const pagination = response.data?.pagination || { page: 1, limit: 10, total: rows.length, totalPages: 1 };
       setClientPagination(pagination);
-      setClientSummary(response.data?.summary || { total: pagination.total });
-      setTotalClientCount(pagination.total);
+      if (response.data?.summary) { setClientSummary(response.data.summary); setTotalClientCount(response.data.summary.total); }
     } catch (err) {
       if (requestId !== directoryRequestRef.current || err?.code === 'ERR_CANCELED') return;
       setError(err?.response?.data?.error || 'Unable to fetch Client Master records.');
@@ -3129,7 +3128,7 @@ export default function ClientMaster() {
             quotations={quotations}
             proformaInvoices={proformaInvoices}
             staff={staff}
-            initialTab={routeClientKey ? 'annual' : 'basic'}
+            initialTab={routeClientKey || new URLSearchParams(location.search).get('tab') === 'annual' ? 'annual' : 'basic'}
             initialAnnualYear={routeAnnualYearLabel}
             currentUser={currentUser}
             onClose={closeViewClient}
