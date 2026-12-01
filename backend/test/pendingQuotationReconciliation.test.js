@@ -28,7 +28,7 @@ test('stored approvals and live client and quotation reconciliation run in paral
   assert.match(controllerSource, /const liveClientsPromise = isClientReviewer/);
   assert.match(controllerSource.match(/const liveClientsPromise[\s\S]*?: Promise\.resolve\(\[\]\);/)?.[0] || '', /clientDirectoryEligibilityFilter/);
   assert.match(controllerSource, /const \[storedFallback, liveClients, liveQuotations\] = await Promise\.all/);
-  assert.match(controllerSource, /responseClients = mergePendingClients\(indexedLiveRows, liveClientRows\)/);
+  assert.match(controllerSource, /const reconciled = mergePendingClients\(indexedLiveRows, liveClientRows\)/);
 });
 
 test('pending quotation rows expose and display their created or updated timestamp', () => {

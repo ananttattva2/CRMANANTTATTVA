@@ -37,4 +37,21 @@ function reconcileLegacyPendingClients(rows = []) {
   }
   return result;
 }
-module.exports = { reconcileLegacyPendingClients };
+// The directory counts Client Master documents, including legacy applications
+// that have equivalent labels. Keep that same identity set in Approval Center.
+function reconcileDirectoryApprovalRows(reconciled = [], liveRows = []) {
+  const idOf = row => String(row.id || row.sourceClientId || row._id || '').trim();
+  const byId = new Map(reconciled.map(row => [idOf(row), row]));
+  const unique = new Map();
+  for (const live of liveRows) {
+    const id = idOf(live);
+    if (!id || unique.has(id)) continue;
+    const row = { ...live, ...(byId.get(id) || {}), id };
+    // These are response labels only; no stored decision is changed.
+    const status = text(row.approvalStatus || row.status || 'PENDING').toUpperCase();
+    row.approvalStatus = ['REVISION_REQUIRED', 'RETURN_FOR_CORRECTION'].includes(status) ? 'CHANGES_REQUIRED' : status;
+    unique.set(id, row);
+  }
+  return [...unique.values()];
+}
+module.exports = { reconcileLegacyPendingClients, reconcileDirectoryApprovalRows };

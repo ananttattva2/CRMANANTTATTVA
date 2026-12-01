@@ -23,7 +23,7 @@ import { formatDisplayDate, formatDisplayDateTime } from '../utils/dateFormat';
 import { clientApprovalStatus, buildPendingClientApprovalExportRows, buildPendingClientApprovalSummary } from '../utils/pendingClientApprovalExport.mjs';
 
 const rowsPerPage = 5;
-const PENDING_APPROVAL_CACHE_KEY = 'crm.pendingApproval.cache.v14';
+const PENDING_APPROVAL_CACHE_KEY = 'crm.pendingApproval.cache.v15';
 const PENDING_APPROVAL_CACHE_TTL_MS = 5 * 60 * 1000;
 const PENDING_APPROVAL_AUTH_TIMEOUT_MS = 4500;
 const PENDING_APPROVAL_DATA_TIMEOUT_MS = 20000;
@@ -1117,7 +1117,7 @@ export default function PendingApproval({ embedded = false, companyOnly = false 
 
       const snapshot = {
         currentUser: meResponse?.data?.user || currentUser || cached?.currentUser || cachedApprovalData?.currentUser || null,
-        totalClientCount: directoryResult.status === 'fulfilled' ? (directoryResult.value.data.summary?.total ?? directoryResult.value.data.pagination?.total ?? null) : null,
+        totalClientCount: approvalsResponse.data.clientTotal ?? (directoryResult.status === 'fulfilled' ? (directoryResult.value.data.summary?.total ?? directoryResult.value.data.pagination?.total ?? null) : null),
         pendingClients: applyBulkLeadCreators(approvalsResponse.data.pendingClients || [], crmLeads),
         pendingQuotations: applyBulkQuotationOwners(approvalsResponse.data.pendingQuotations || [], crmLeads),
         debug: approvalsResponse.data.debug || null

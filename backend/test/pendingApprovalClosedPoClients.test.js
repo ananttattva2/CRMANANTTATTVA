@@ -65,6 +65,7 @@ test('Approval Center reconciles only closed-PO clients and removes stale indexe
     clientMasterSourceRecordFilter: () => ({ sourceRecord: true }),
     combineAccessFilters: (...filters) => ({ $and: filters }),
     require: (name) => {
+      if (name === '../services/pendingClientReconciliation') return require('../src/services/pendingClientReconciliation');
       assert.equal(name, '../services/clientDirectoryEligibility');
       return { clientDirectoryEligibilityFilter: async () => closedPoFilter };
     },
@@ -92,6 +93,7 @@ test('Approval Center reconciles only closed-PO clients and removes stale indexe
   assert.ok(observedFilter.$and.includes(closedPoFilter));
   assert.ok(!observedFilter.$and.some(filter => filter.assignedUser === 'reviewer'));
   assert.equal(response.pendingClients.length, 247);
+  assert.equal(response.clientTotal, 247);
   assert.ok(response.pendingClients.every(row => row.id.startsWith('closed-')));
   assert.equal(response.pendingClients[0].approvalStatus, 'APPROVED');
   assert.equal(Array.from(observedStaffIds).sort().join(','), [staffOneId, staffTwoId].sort().join(','));
@@ -99,4 +101,14 @@ test('Approval Center reconciles only closed-PO clients and removes stale indexe
   assert.equal(response.pendingClients[0].assignedStaff, 'Shubham Desai');
   assert.equal(response.pendingClients[1].serviceOffered, 'Annual Return');
   assert.equal(response.pendingClients[1].assignedStaff, 'Another Staff Member');
+  // Exercise recovery when legacy reconciliation has collapsed three directory IDs.
+  context.mergePendingClients = (indexed,live) => __test.mergePendingClients(indexed,live).slice(0,244);
+  let missingIds;
+  context.ClientComplianceReview = { find(filter) { missingIds=Array.from(filter.client.$in); return { select(){return this;},lean:async()=>[{client:'closed-246',status:'CHANGES_REQUIRED',finalRemarks:'Correct the saved details'}] }; } };
+  await context.exports.listPendingApprovals({ user: { role: 'admin' }, query: { listOnly: 'true', compact: 'true' } }, { json: value => { response = value; } });
+  assert.equal(response.clientTotal,247);
+  assert.equal(response.pendingClients.length,247);
+  assert.deepEqual(missingIds,['closed-244','closed-245','closed-246']);
+  assert.equal(response.pendingClients.find(row=>row.id==='closed-246').complianceReview.status,'CHANGES_REQUIRED');
+
 });

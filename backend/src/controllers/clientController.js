@@ -2279,7 +2279,15 @@ exports.listPendingApprovals = async (req, res) => {
     });
     const liveClientIds = new Set(liveClientRows.map((row) => String(row.id || '')));
     const indexedLiveRows = storedFallback.pendingClients.filter((row) => liveClientIds.has(String(row.id || row.sourceClientId || '')));
-    responseClients = mergePendingClients(indexedLiveRows, liveClientRows);
+    const reconciled = mergePendingClients(indexedLiveRows, liveClientRows);
+    const reconciledIds = new Set(reconciled.map(row => String(row.id || row.sourceClientId || '')));
+    const missingIds = liveClientRows.filter(row => !reconciledIds.has(String(row.id))).map(row => row.id);
+    const missingReviews = missingIds.length ? await ClientComplianceReview.find({ client: { $in: missingIds } })
+      .select('client status sections finalRemarks updatedAt').lean() : [];
+    const missingReviewById = new Map(missingReviews.map(review => [String(review.client), review]));
+    const directoryRows = liveClientRows.map(row => missingReviewById.has(String(row.id))
+      ? { ...row, complianceReview: missingReviewById.get(String(row.id)) } : row);
+    responseClients = require('../services/pendingClientReconciliation').reconcileDirectoryApprovalRows(reconciled, directoryRows);
   } else {
     responseClients = require('../services/pendingClientReconciliation').reconcileLegacyPendingClients(storedFallback.pendingClients);
   }
@@ -2328,6 +2336,7 @@ exports.listPendingApprovals = async (req, res) => {
 
   res.json({
     ok: true,
+    clientTotal: responseClients.length,
     pendingClients: compact ? responseClients.map(compactRow) : responseClients,
     pendingQuotations: isAdministrativeReviewer ? (compact ? responseQuotations.map(compactRow) : responseQuotations) : [],
     debug: {

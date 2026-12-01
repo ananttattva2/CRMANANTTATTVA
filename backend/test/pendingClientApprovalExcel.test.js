@@ -63,3 +63,26 @@ test('returned applications have a separate status and export applicant metadata
   assert.equal(clientApprovalStatus({ ...returned, complianceReview: { status: 'PENDING' } }), 'PENDING');
   assert.equal(clientApprovalStatus({ ...returned, approvalStatus: 'APPROVED' }), 'APPROVED');
 });
+
+
+test('all 244 Client Master identities remain in the five status buckets after legacy reconciliation', async () => {
+  const { reconcileLegacyPendingClients, reconcileDirectoryApprovalRows } = require('../src/services/pendingClientReconciliation');
+  const { buildPendingClientApprovalExportRows, buildPendingClientApprovalSummary } = await import('../../frontend/src/utils/pendingClientApprovalExport.mjs');
+  const rows=[];
+  for (const [approvalStatus,count] of [['PENDING',3],['PARTIALLY_APPROVED',164],['APPROVED',55],['REJECTED',6],['CHANGES_REQUIRED',13]]) {
+    for(let index=0;index<count;index++)rows.push({id:`client-${rows.length}`,clientName:`Company ${rows.length}`,serviceOffered:'Annual Return',approvalStatus,eprCategory:'Plastic',piboCategory:'Brand Owner',assignedStaff:'Assigned Staff'});
+  }
+  for(let index=0;index<3;index++)rows.push({...rows[index],id:`legacy-${index}`,serviceOffered:'-'});
+  assert.equal(rows.length,244);
+  const legacyReconciled=reconcileLegacyPendingClients(rows);
+  assert.equal(legacyReconciled.length,241);
+  const result=reconcileDirectoryApprovalRows([...legacyReconciled,{id:'stale-index',approvalStatus:'APPROVED'}],rows);
+  assert.equal(result.length,244);
+  assert.equal(new Set(result.map(row=>row.id)).size,244);
+  const summary=buildPendingClientApprovalSummary(result);
+  assert.equal(summary.reduce((sum,row)=>sum+row.Count,0),244);
+  assert.deepEqual(summary.map(row=>row.Count),[6,164,55,6,13]);
+  assert.equal(buildPendingClientApprovalExportRows(result).length,244);
+  assert.equal(result.some(row=>row.id==='stale-index'),false);
+  assert.equal(reconcileDirectoryApprovalRows(result,[...rows,rows[0]]).length,244);
+});
