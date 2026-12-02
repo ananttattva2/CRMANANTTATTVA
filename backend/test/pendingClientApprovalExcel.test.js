@@ -65,7 +65,7 @@ test('returned applications have a separate status and export applicant metadata
 });
 
 
-test('all 244 Client Master identities remain in the five status buckets after legacy reconciliation', async () => {
+test('directory reconciliation does not restore legacy duplicates into status buckets', async () => {
   const { reconcileLegacyPendingClients, reconcileDirectoryApprovalRows } = require('../src/services/pendingClientReconciliation');
   const { buildPendingClientApprovalExportRows, buildPendingClientApprovalSummary } = await import('../../frontend/src/utils/pendingClientApprovalExport.mjs');
   const rows=[];
@@ -77,12 +77,27 @@ test('all 244 Client Master identities remain in the five status buckets after l
   const legacyReconciled=reconcileLegacyPendingClients(rows);
   assert.equal(legacyReconciled.length,241);
   const result=reconcileDirectoryApprovalRows([...legacyReconciled,{id:'stale-index',approvalStatus:'APPROVED'}],rows);
-  assert.equal(result.length,244);
-  assert.equal(new Set(result.map(row=>row.id)).size,244);
+  assert.equal(result.length,241);
+  assert.equal(new Set(result.map(row=>row.id)).size,241);
   const summary=buildPendingClientApprovalSummary(result);
-  assert.equal(summary.reduce((sum,row)=>sum+row.Count,0),244);
-  assert.deepEqual(summary.map(row=>row.Count),[6,164,55,6,13]);
-  assert.equal(buildPendingClientApprovalExportRows(result).length,244);
+  assert.equal(summary.reduce((sum,row)=>sum+row.Count,0),241);
+  assert.deepEqual(summary.map(row=>row.Count),[3,164,55,6,13]);
+  assert.equal(buildPendingClientApprovalExportRows(result).length,241);
   assert.equal(result.some(row=>row.id==='stale-index'),false);
-  assert.equal(reconcileDirectoryApprovalRows(result,[...rows,rows[0]]).length,244);
+  assert.equal(reconcileDirectoryApprovalRows(result,[...rows,rows[0]]).length,241);
+});
+
+
+test('AARNA directory and legacy entries show once with the latest compliance decision', () => {
+  const { reconcileDirectoryApprovalRows } = require('../src/services/pendingClientReconciliation');
+  const common = { clientName: 'AARNA POLYPLAST', applicantType: 'PIBO', subApplicantType: 'Producer', piboCategory: 'Producer', eprCategory: 'EPR - Plastic Waste', assignedStaff: 'SIDDHESH NIKAM', approvalStatus: 'PARTIALLY_APPROVED' };
+  const current = { ...common, id: 'annual', plantUnit: 'Unit 1', serviceOffered: 'Annual Return Filling', decisionBy: 'Khushboo Bhavsar', decisionAt: '2026-11-27', remarks: 'follow the remarks' };
+  const legacy = { ...common, id: 'legacy', serviceOffered: '-', decisionBy: 'SHIVANI JADHAV', decisionAt: '2026-10-12' };
+  const result = reconcileDirectoryApprovalRows([current, legacy], [current, legacy]);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].id, 'annual');
+  assert.equal(result[0].decisionBy, 'Khushboo Bhavsar');
+  assert.equal(result[0].serviceOffered, 'Annual Return Filling');
+  assert.equal(reconcileDirectoryApprovalRows([], [current, { ...legacy, subApplicantType: 'Importer' }]).length, 2);
+  assert.equal(reconcileDirectoryApprovalRows([], [current, { ...legacy, plantUnit: 'Unit 2' }]).length, 2);
 });

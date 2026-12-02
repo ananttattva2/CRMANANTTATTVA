@@ -8,6 +8,9 @@ const source = fs.readFileSync(path.resolve(__dirname, '../../frontend/src/pages
 const start = source.indexOf('function getApprovalStatus');
 const end = source.indexOf('function rowMatchesSearch', start);
 const context = vm.createContext({});
+test.before(async () => {
+  context.clientApprovalStatus = (await import('../../frontend/src/utils/pendingClientApprovalExport.mjs')).clientApprovalStatus;
+});
 vm.runInContext(source.slice(start, end), context);
 
 test('pending clients show one row per applicant so multi-service companies are not merged', () => {

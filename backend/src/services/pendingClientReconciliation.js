@@ -7,7 +7,7 @@ const known = value => text(value) && text(value) !== '-';
 function reconcileLegacyPendingClients(rows = []) {
   const result = [...rows];
   const scope = row => [row.source || 'crm', row.clientName || row.companyName,
-    row.eprCategory, row.piboCategory, row.assignedStaff].map(key).join('|');
+    row.eprCategory, row.applicantType, row.subApplicantType || row.piboCategory, row.assignedStaff].map(key).join('|');
   const plant = row => key(row.plantUnit || row.unitName);
   for (const legacy of rows.filter(row => !known(row.serviceOffered))) {
     const candidates = result.filter(row => row !== legacy && known(row.serviceOffered)
@@ -37,8 +37,8 @@ function reconcileLegacyPendingClients(rows = []) {
   }
   return result;
 }
-// The directory counts Client Master documents, including legacy applications
-// that have equivalent labels. Keep that same identity set in Approval Center.
+// Match live directory records first, then collapse unambiguous legacy shells.
+// Reintroducing every document after reconciliation would restore duplicates.
 function reconcileDirectoryApprovalRows(reconciled = [], liveRows = []) {
   const idOf = row => String(row.id || row.sourceClientId || row._id || '').trim();
   const byId = new Map(reconciled.map(row => [idOf(row), row]));
@@ -52,6 +52,6 @@ function reconcileDirectoryApprovalRows(reconciled = [], liveRows = []) {
     row.approvalStatus = ['REVISION_REQUIRED', 'RETURN_FOR_CORRECTION'].includes(status) ? 'CHANGES_REQUIRED' : status;
     unique.set(id, row);
   }
-  return [...unique.values()];
+  return reconcileLegacyPendingClients([...unique.values()]);
 }
 module.exports = { reconcileLegacyPendingClients, reconcileDirectoryApprovalRows };
