@@ -49,11 +49,13 @@ exports.create = async (req, res) => {
     if (!file || !allowed.includes(ext) || !signature) return res.status(422).json({ error: 'Choose a valid file in one of the supported formats.' });
     let validation;
     if (kind === 'excel') {
-      validation = await validatePortalExcel(b, { applicantType, dataType: dataType || 'purchase', filename: file.originalname });
-      if (!validation.valid) return res.status(422).json({ error: `Excel validation failed. Fix ${validation.totalErrors} issue(s) shown below and upload the corrected file.`, code: 'EXCEL_VALIDATION_FAILED', validation });
+      try { validation = await validatePortalExcel(b, { applicantType, dataType: dataType || 'purchase', filename: file.originalname }); }
+      catch { validation = { valid: false, rowCount: 0, totalErrors: 1, errors: [{ column: 'Workbook', message: 'Automatic validation could not finish. The account team must review the original Excel file.', allowed: [] }], totalWarnings: 0, warnings: [] }; }
+      // Validation is advisory: the original workbook must reach the account team.
+      validation = { ...validation, submitted: true };
     }
     stored = await uploadBuffer(b, file.originalname, types[ext], `crm/client-portal/${lead._id}/${kind}`);
-    const row = await Upload.create({ lead: lead._id, kind, serviceKey: context?.serviceKey, serviceContext: context ? { assignedServiceId: context.assignedServiceId, servicesOffered: context.servicesOffered, annualReturnYear: context.annualReturnYear, registrationYear: context.registrationYear, poYear: context.poYear, poNumber: context.poNumber } : undefined, dataType: kind === 'excel' ? dataType || undefined : undefined, applicantType: kind === 'excel' || context ? applicantType : undefined, validation: validation ? { totalWarnings: validation.totalWarnings || 0, warnings: validation.warnings || [] } : undefined, notificationStatus: kind === 'excel' || kind === 'po' ? 'pending' : 'not_required', name: file.originalname.slice(0,255), url: stored.url, storageKey: stored.storageKey, size: file.size, uploadedBy: req.clientEmail });
+    const row = await Upload.create({ lead: lead._id, kind, serviceKey: context?.serviceKey, serviceContext: context ? { assignedServiceId: context.assignedServiceId, servicesOffered: context.servicesOffered, annualReturnYear: context.annualReturnYear, registrationYear: context.registrationYear, poYear: context.poYear, poNumber: context.poNumber } : undefined, dataType: kind === 'excel' ? dataType || undefined : undefined, applicantType: kind === 'excel' || context ? applicantType : undefined, validation: validation || undefined, notificationStatus: kind === 'excel' || kind === 'po' ? 'pending' : 'not_required', name: file.originalname.slice(0,255), url: stored.url, storageKey: stored.storageKey, size: file.size, uploadedBy: req.clientEmail });
     if (kind === 'po' && context?.assignedServiceId) {
       await Lead.updateOne({ _id: lead._id, assignments: { $elemMatch: { assignedServiceId: context.assignedServiceId, poStatus: 'provisional', clientPoReceivedAt: { $exists: false } } } }, { $set: { 'assignments.$.clientPoReceivedAt': new Date().toISOString(), 'assignments.$.clientPoFileUrl': row.url } }).catch(() => {});
     }

@@ -48,17 +48,30 @@ test('uploads validate company service keys and persist server-owned year and PO
     req.file.buffer = Buffer.from(await invalid.workbook.xlsx.writeBuffer());
     const rejected = response();
     await ctrl.create({ ...req, body: { applicantType: 'Producer', dataType: 'purchase', serviceKey: contexts[0].serviceKey } }, rejected);
-    assert.equal(rejected.code, 422);
-    assert.equal(rejected.body.code, 'EXCEL_VALIDATION_FAILED');
+    assert.equal(rejected.code, 201);
+    assert.equal(rejected.body.validation.valid, false); assert.equal(rejected.body.validation.submitted, true);
     assert.equal(rejected.body.validation.errors[0].cell, 'A2');
-    assert.equal(uploads, 0, 'invalid data must never reach file storage');
-    assert.equal(persisted.length, 0, 'invalid data must never be saved');
+    assert.equal(uploads, 1, 'original Excel with validation issues must reach file storage');
+    assert.equal(persisted.length, 1, 'Excel with issues must be saved for the account team'); assert.equal(persisted[0].validation.errors[0].cell, 'A2');
+    const wrongLayout = await filledTemplate('Producer_Procurement_Template 1.xlsx');
+    wrongLayout.sheet.getCell('A1').value = 'Client custom heading';
+    for (const file of [
+      { originalname: 'custom-layout.xlsx', buffer: Buffer.from(await wrongLayout.workbook.xlsx.writeBuffer()), size: 20000 },
+      { originalname: 'legacy.xls', buffer: Buffer.from([208,207,17,224,161,177,26,225]), size: 8 },
+      { originalname: 'unreadable.xlsx', buffer: Buffer.from([80,75,3,4,1,2]), size: 6 }
+    ]) {
+      const res = response();
+      await ctrl.create({ ...req, file, body: { applicantType: 'Producer', dataType: 'purchase', serviceKey: contexts[0].serviceKey } }, res);
+      assert.equal(res.code, 201, file.originalname); assert.equal(res.body.validation.valid, false); assert.equal(res.body.validation.submitted, true);
+      assert.equal(persisted.at(-1).name, file.originalname); assert.ok(persisted.at(-1).validation.errors.length);
+    }
+    const beforeValid = persisted.length;
     for (const [index, context] of contexts.entries()) {
       req.file.buffer = (await filledTemplate(index ? 'Producer_domestic_Sales_Template.xlsx' : 'Producer_Procurement_Template 1.xlsx')).buffer;
       const res = response(); await ctrl.create({ ...req, body: { applicantType: 'Producer', dataType: index ? 'sales' : 'purchase', serviceKey: context.serviceKey, annualReturnYear: '2099-00', poNumber: 'forged' } }, res);
       assert.equal(res.code, 201); assert.equal(res.body.serviceKey, context.serviceKey); assert.equal(res.body.serviceContext.annualReturnYear, context.annualReturnYear); assert.equal(res.body.serviceContext.poNumber, '003');
     }
-    assert.equal(persisted.length, 2);
+    assert.equal(persisted.length, beforeValid + 2);
     activeSource = source(); activeSource.serviceSelections[0].subApplicantType = 'Brand Owner';
     const brandContext = serviceWorkspaces(activeSource)[0];
     const brandResponse = response();
@@ -66,7 +79,7 @@ test('uploads validate company service keys and persist server-owned year and PO
     await ctrl.create({ ...req, body: { applicantType: 'Brand Owner', dataType: 'sales', serviceKey: brandContext.serviceKey } }, brandResponse);
     assert.equal(brandResponse.code, 201);
     assert.equal(brandResponse.body.applicantType, 'Brand Owner');
-    assert.equal(brandResponse.body.dataType, 'sales'); assert.notEqual(persisted[0].serviceKey, persisted[1].serviceKey);
+    assert.equal(brandResponse.body.dataType, 'sales'); assert.notEqual(persisted[beforeValid].serviceKey, persisted[beforeValid + 1].serviceKey);
   } finally { Lead.exists = saved.exists; Lead.find = saved.find; Lead.findById = saved.byId; Upload.create = saved.create; Upload.updateOne = saved.update; notifications.notifyUpload = saved.notify; require.cache[storagePath] = saved.storage; require.cache[controllerPath] = saved.controller; }
 });
 
