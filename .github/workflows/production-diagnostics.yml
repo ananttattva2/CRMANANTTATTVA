@@ -49,7 +49,7 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          quick_argument=""; if [[ "$OPERATION" == "quick-diagnostics" ]]; then quick_argument="--quick"; fi
+          quick_argument=""; if [[ "$OPERATION" == "quick-diagnostics" ]]; then quick_argument="--finance-only"; fi
           printf -v remote_command 'node - %q %q' "${APP_DIR:-/var/www/CRMANANTTATTVA}" "$quick_argument"
           ssh -i "$HOME/.ssh/digitalocean_deploy" -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -p "${DO_PORT:-22}" "$DO_USER@$DO_HOST" "$remote_command" < scripts/diagnose-production.cjs
       - name: Prepare isolated migration code

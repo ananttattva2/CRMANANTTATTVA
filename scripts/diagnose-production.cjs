@@ -68,6 +68,29 @@ async function measure(name, run) {
 }
 (async () => {
   try {
+    if (process.argv.includes('--finance-only')) {
+      await mongoose.connect(appRequire('./src/config/db').__test.buildMongoUri(), { dbName: process.env.DB_NAME || 'registerd_types', autoIndex: false, autoCreate: false, serverSelectionTimeoutMS: 10000 });
+    await measure('finance-po-review-comparison', async () => {
+      const Approval = appRequire('./src/models/PendingApproval');
+      const Lead = appRequire('./src/models/Lead');
+      const approval = await Approval.findById('6ae45f3f18e98d73d315a333').lean();
+      if (!approval) return { found: false };
+      const lead = await Lead.findById(approval.payload?.leadId).lean();
+      const index = appRequire('./src/controllers/poFinanceController')._test.resolveAssignmentIndex(approval, lead);
+      const assignment = lead?.assignments?.[index] || {};
+      const service = lead?.serviceSelections?.[index] || {};
+      const snapshot = approval.payload || {};
+      const normalize = value => JSON.stringify(value ?? null);
+      const differences = (a, b) => [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])].filter(key => normalize(a?.[key]) !== normalize(b?.[key]));
+      return { found: true, stage: approval.poReview?.stage, poStatus: assignment.poStatus,
+        snapshotPoStatus: snapshot.poStatus || '', originalPoConfirmed: assignment.originalPoConfirmed,
+        assignmentDifferences: differences(snapshot, assignment).filter(key => ['poStatus','quotationSent','earlierQuotationProofUrl'].includes(key)),
+        serviceDifferences: differences(snapshot.service, service),
+        rowCounts: [snapshot.poYearRows?.length, assignment.poYearRows?.length],
+        rowDifferences: (snapshot.poYearRows || []).map((row, i) => differences(row, assignment.poYearRows?.[i])) };
+    });
+      return;
+    }
     await measure('cloudinary-current-library-count', async () => {
       const prefix = process.env.CLOUDINARY_API_PREFIX || 'https://api.cloudinary.com';
       const response = await fetch(`${prefix}/v1_1/${encodeURIComponent(process.env.CLOUDINARY_CLOUD_NAME)}/resources/search`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Basic ${Buffer.from(`${process.env.CLOUDINARY_API_KEY}:${process.env.CLOUDINARY_API_SECRET}`).toString('base64')}` }, body: JSON.stringify({ max_results: 1 }), signal: AbortSignal.timeout(15000) });
@@ -188,25 +211,6 @@ async function measure(name, run) {
       );
       return { count: (payload?.pendingClients || []).filter(row =>
         /^CAPITAL COLOURS$/i.test(String(row.clientName || '').trim())).length };
-    });
-    await measure('finance-po-review-comparison', async () => {
-      const Approval = appRequire('./src/models/PendingApproval');
-      const Lead = appRequire('./src/models/Lead');
-      const approval = await Approval.findById('6ae45f3f18e98d73d315a333').lean();
-      if (!approval) return { found: false };
-      const lead = await Lead.findById(approval.payload?.leadId).lean();
-      const index = appRequire('./src/controllers/poFinanceController')._test.resolveAssignmentIndex(approval, lead);
-      const assignment = lead?.assignments?.[index] || {};
-      const service = lead?.serviceSelections?.[index] || {};
-      const snapshot = approval.payload || {};
-      const normalize = value => JSON.stringify(value ?? null);
-      const differences = (a, b) => [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])].filter(key => normalize(a?.[key]) !== normalize(b?.[key]));
-      return { found: true, stage: approval.poReview?.stage, poStatus: assignment.poStatus,
-        snapshotPoStatus: snapshot.poStatus || '', originalPoConfirmed: assignment.originalPoConfirmed,
-        assignmentDifferences: differences(snapshot, assignment).filter(key => ['poStatus','quotationSent','earlierQuotationProofUrl'].includes(key)),
-        serviceDifferences: differences(snapshot.service, service),
-        rowCounts: [snapshot.poYearRows?.length, assignment.poYearRows?.length],
-        rowDifferences: (snapshot.poYearRows || []).map((row, i) => differences(row, assignment.poYearRows?.[i])) };
     });
     if (quick) return;
     if (inventoryCollection) await measure('inventory-current-collection', async () => ({ collection: inventoryCollection, estimatedDocuments: await mongoose.connection.db.collection(inventoryCollection).estimatedDocumentCount({ maxTimeMS: 10000 }) }));
