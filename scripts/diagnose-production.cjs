@@ -87,6 +87,7 @@ async function measure(name, run) {
         assignmentDifferences: differences(snapshot, assignment).filter(key => ['poStatus','quotationSent','earlierQuotationProofUrl'].includes(key)),
         serviceDifferences: differences(snapshot.service, service),
         rowCounts: [snapshot.poYearRows?.length, assignment.poYearRows?.length],
+        poNumbers: { reviewed: snapshot.poYearRows?.map(row => row.poNumber), current: assignment.poYearRows?.map(row => row.poNumber) },
         rowDifferences: (snapshot.poYearRows || []).map((row, i) => differences(row, assignment.poYearRows?.[i])) };
     });
       return;
