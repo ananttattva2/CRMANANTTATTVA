@@ -53,13 +53,15 @@ test('headers with extra spaces and minor naming variations are mapped', () => {
   assert.equal(result.acceptedRows[0].gstPaid, 2250);
 });
 
-test('valid rows remain importable when another row is invalid or duplicated', () => {
+test('all rows remain importable when another row is invalid or duplicated', () => {
   const result = parsed([
     baseRow(),
     baseRow({ 'Invoice Number': 'INV-2', 'Quantity (TPA)': 'not-a-number' }),
     baseRow()
   ], 'base');
-  assert.equal(result.acceptedRows.length, 1);
+  assert.equal(result.acceptedRows.length, 3);
+  assert.equal(result.totalQuantity, 20);
+  assert.equal(result.totalGst, 5400);
   assert.equal(result.invalidRowCount, 1);
   assert.equal(result.duplicateRowCount, 1);
   assert.ok(result.validationErrors.some((error) => error.rowNumber === 3));
@@ -170,7 +172,15 @@ test('invalid plastic category is rejected', () => assert.equal(parsed([baseRow(
 test('negative quantity is rejected', () => assert.equal(parsed([baseRow({ 'Quantity (TPA)': -1 })], 'base').invalidRowCount, 1));
 test('non-numeric GST is rejected', () => assert.equal(parsed([baseRow({ 'GST Paid': 'invalid' })], 'base').invalidRowCount, 1));
 test('invalid GSTIN is rejected', () => assert.equal(parsed([baseRow({ GSTIN: 'BADGSTIN' })], 'base').invalidRowCount, 1));
-test('duplicate rows are isolated from accepted rows', () => { const result = parsed([baseRow(), baseRow()], 'base'); assert.equal(result.duplicateRowCount, 1); assert.equal(result.acceptedRows.length, 1); });
+test('repeated and invalid rows retain their numeric totals', () => {
+  const result = parsed([baseRow(), baseRow(), baseRow({ GSTIN: 'BADGSTIN', 'Quantity (TPA)': 8.775, 'GST Paid': 484663 })], 'base');
+  assert.equal(result.acceptedRows.length, 3);
+  const summary = reconcilePurchaseRows(result.acceptedRows, []);
+  assert.equal(summary.totals.baseQty, 28.775);
+  assert.equal(summary.totals.baseGst, 488263);
+  assert.equal(summary.categorySummary['Cat-I'].Registered.baseQty, 28.775);
+  assert.ok(summary.blockingIssueCount > 0);
+});
 test('zero quantity is accepted with a warning', () => { const result = parsed([baseRow({ 'Quantity (TPA)': 0 })], 'base'); assert.equal(result.warningRowCount, 1); assert.equal(result.invalidRowCount, 0); });
 test('registered and unregistered rows remain separate', () => {
   const result = parsed([baseRow(), baseRow({ 'Name of Entity': 'Loose Supplier', GSTIN: '', 'Registration Type': 'Unregistered', 'Invoice Number': 'INV-2' })], 'base');

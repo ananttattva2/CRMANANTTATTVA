@@ -263,9 +263,9 @@ exports.importPurchaseRows = async (req, res) => {
       autoSubmitted: Boolean(automaticSubmission && !automaticSubmission.duplicate) || (purchase.managerVerificationStatus === 'Pending' && purchase.lastSubmissionVersion === purchase.dataVersion),
       managerNotificationCreated: Boolean(automaticSubmission?.notification?.ok),
       managerEmailSent: Number(automaticSubmission?.notification?.emailSent || 0) > 0,
-      partialImport: parsed.invalidRowCount > 0 || parsed.duplicateRowCount > 0,
+      partialImport: false,
       importedRowCount: docs.length,
-      skippedRowCount: parsed.invalidRowCount + parsed.duplicateRowCount
+      skippedRowCount: 0
     });
   } catch (error) {
     if (insertedUploadId && !importCommitted) await PurchaseImportRow.deleteMany({ uploadId: insertedUploadId }).catch(() => {});

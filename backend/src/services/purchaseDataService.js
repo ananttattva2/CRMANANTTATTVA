@@ -199,7 +199,8 @@ const missingHeaders = required.filter((field) => !headerMap[field]);
     }
     return row;
   });
-  const acceptedRows = normalizedRows.filter((row) => ['Valid', 'Warning'].includes(row.validationStatus));
+  // Preserve every uploaded data row; validation flags must not reduce workbook totals.
+  const acceptedRows = normalizedRows;
   return {
     headerMap, normalizedRows, acceptedRows, validationErrors,
     totalRows: normalizedRows.length,
@@ -216,7 +217,7 @@ function describePurchaseFinancialYearMismatch(parsed, selectedYear = '') {
   const selected = text(selectedYear);
   const rows = Array.isArray(parsed?.normalizedRows) ? parsed.normalizedRows : [];
   const blockingErrors = (Array.isArray(parsed?.validationErrors) ? parsed.validationErrors : []).filter((error) => error?.severity !== 'warning');
-  if (!selected || !rows.length || parsed?.acceptedRows?.length || !blockingErrors.length || blockingErrors.some((error) => error?.field !== 'financialYear')) return null;
+  if (!selected || !rows.length || rows.some((row) => ['Valid', 'Warning'].includes(row.validationStatus)) || !blockingErrors.length || blockingErrors.some((error) => error?.field !== 'financialYear')) return null;
   const workbookFinancialYears = [...new Set(rows.map((row) => text(row?.financialYear)).filter(Boolean))];
   if (!workbookFinancialYears.length || workbookFinancialYears.every((year) => year === selected)) return null;
   return {
@@ -244,7 +245,7 @@ function finishMetric(value, tolerance = 0.001) {
 }
 
 function reconcilePurchaseRows(baseRows = [], portalRows = [], tolerance = 0.001) {
-  const rows = [...baseRows, ...portalRows].filter((row) => ['Valid', 'Warning'].includes(row.validationStatus));
+  const rows = [...baseRows, ...portalRows];
   const categorySummary = Object.fromEntries(CATEGORIES.map((category) => [category, { Registered: metric(), Unregistered: metric(), materials: {} }]));
   const entities = { Registered: new Map(), Unregistered: new Map() };
   const matchGroups = new Map();
