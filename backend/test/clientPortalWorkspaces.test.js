@@ -18,7 +18,8 @@ test('same Producer and PO have separate stable workspaces for each annual year'
   const open = source(); delete open.assignments[0].closedAt;
   assert.deepEqual(serviceWorkspaces(open), []);
 });
-test('uploads validate company service keys and persist server-owned year and PO context', async () => {
+test('uploads validate company service keys and persist server-owned year and PO context', async t => {
+  t.mock.method(require('../src/services/clientUploadReviews'), 'registerUpload', async () => ({ _id: 'review', status: 'received', tasks: [], rounds: [], history: [] }));
   const notifications = require('../src/services/clientPortalUploadNotifications');
   const storagePath = require.resolve('../src/services/spacesStorage');
   const controllerPath = require.resolve('../src/controllers/clientPortalUploadController');

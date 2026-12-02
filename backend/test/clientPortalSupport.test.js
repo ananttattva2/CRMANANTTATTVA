@@ -47,7 +47,8 @@ test('staff uploads use account ownership scope and admin visibility', () => {
   assert.ok(JSON.stringify(filter).includes('staff@example'));
   assert.deepEqual(uploadLeadFilter({ ids: [], identities: [] }), { _id: { $exists: false } });
 });
-test('staff upload listing only queries Excel submissions from visible client leads', async () => {
+test('staff upload listing only queries Excel submissions from visible client leads', async t => {
+  t.mock.method(require('../src/services/clientUploadReviews'), 'reviewsFor', async rows => new Map(rows.map(row => [String(row._id), { status: 'partial' }])));
   const Lead = require('../src/models/Lead');
   const Upload = require('../src/models/ClientPortalUpload');
   const Client = require('../src/models/Client');
@@ -61,7 +62,24 @@ test('staff upload listing only queries Excel submissions from visible client le
   try {
     const res = response();
     await ctrl.list({ user: { _id: 'user1', role: 'operation', email: 'staff@example.com' }, query: { page: '1', q: 'Visible' } }, res);
-    assert.equal(res.code, 200); assert.equal(res.body.rows[0].company, 'Visible Company'); assert.equal(res.body.total, 1);
+    assert.equal(res.code, 200); assert.equal(res.body.rows[0].company, 'Visible Company'); assert.equal(res.body.total, 1); assert.equal(res.body.rows[0].review.status, 'partial');
     for (const filter of filters) { assert.equal(filter.kind, 'excel'); assert.deepEqual(filter.lead.$in, ['visible1']); }
   } finally { Lead.find = original.lead; Client.find = original.clients; Upload.find = original.rows; Upload.countDocuments = original.count; }
+});
+
+
+test('download tracking and review actions reject an upload outside the authenticated staff scope', async t => {
+ const Lead=require('../src/models/Lead'), Upload=require('../src/models/ClientPortalUpload'), Client=require('../src/models/Client');
+ const visibility=require('../src/utils/visibilityScope'), service=require('../src/services/clientUploadReviews');
+ t.mock.method(visibility,'getVisibleUserScope',async()=>({ids:['507f1f77bcf86cd799439011'],identities:[]}));
+ t.mock.method(Client,'find',()=>({select:()=>({lean:async()=>[]})}));
+ t.mock.method(Upload,'findOne',()=>({lean:async()=>({_id:'507f1f77bcf86cd799439012',lead:'507f1f77bcf86cd799439013',kind:'excel'})}));
+ t.mock.method(Lead,'exists',async filter=>{assert.equal(filter.$and[0]._id,'507f1f77bcf86cd799439013');assert.ok(filter.$and[1].$or);return null;});
+ t.mock.method(service,'submitReview',async()=>assert.fail('unauthorized review must never be saved'));
+ t.mock.method(service,'recordDownload',async()=>assert.fail('unauthorized download must never start a reminder'));
+ const filename=require.resolve('../src/controllers/clientPortalStaffController'), previous=require.cache[filename];delete require.cache[filename];
+ try {
+   const ctrl=require(filename);
+   for (const action of ['download','review','saveReview']) {const res=response();await ctrl[action]({params:{id:'507f1f77bcf86cd799439012'},user:{_id:'507f1f77bcf86cd799439011'},body:{}},res);assert.equal(res.code,403);}
+ } finally {require.cache[filename]=previous;}
 });

@@ -1,3 +1,4 @@
+import '../styles/upload-review.css';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import axios from 'axios';

@@ -15,13 +15,21 @@ async function notifyUpload(row) {
   const assignments = (company?.assignments || []).filter(assignment => !row.serviceContext?.assignedServiceId || String(assignment.assignedServiceId || '') === row.serviceContext.assignedServiceId);
   if (!row.serviceContext) add(company?.spoc?.email);
   for (const assignment of assignments) add(assignment.spoc?.email);
+  add(row.review?.rounds?.at(-1)?.by?.email);
   add(lead.createdByEmail);
   add(lead.generatedForEmail);
   const closures = closedServices(lead).filter(service => service.applicantType === row.applicantType && (!row.serviceContext?.assignedServiceId || String(service.assignedServiceId || '') === row.serviceContext.assignedServiceId));
   const closingPeople = lead.serviceSelections?.length > 1 ? closures : [lead, ...closures];
   for (const person of closingPeople) { add(person.closedByEmail); add(person.closedOnBehalfOfEmail); }
-  const ids = [...closingPeople.flatMap(person => [person.closedBy, person.closedOnBehalfOfUser]), lead.createdBy, lead.generatedForUser].filter(Boolean);
-  if (ids.length) for (const user of await User.find({ _id: { $in: ids } }).select('email').lean()) add(user.email);
+  const assigned = (lead.assignments || []).filter(item => !row.serviceContext?.assignedServiceId || String(item.assignedServiceId || '') === row.serviceContext.assignedServiceId);
+  const ids = [...assigned.flatMap(item => [item.assignedStaff, item.assignedTo]).filter(value => require('mongoose').isValidObjectId(value)), ...closingPeople.flatMap(person => [person.closedBy, person.closedOnBehalfOfUser]), lead.createdBy, lead.generatedForUser].filter(Boolean);
+  const team = ids.length ? await User.find({ _id: { $in: ids } }).select('email managerId').lean() : [];
+  for (const user of team) add(user.email);
+  const spocEmails = assignments.map(item => item.spoc?.email).filter(Boolean);
+  if (!row.serviceContext && company?.spoc?.email) spocEmails.push(company.spoc.email);
+  const spocUsers = spocEmails.length ? await User.find({ email: { $in: spocEmails.map(value => String(value).trim().toLowerCase()) }, isActive: { $ne: false } }).select('managerId').lean() : [];
+  const managerIds = [...new Set([...team, ...spocUsers].map(user => user.managerId).filter(Boolean))];
+  if (managerIds.length) for (const manager of await User.find({ _id: { $in: managerIds }, isActive: { $ne: false } }).select('email').lean()) add(manager.email);
   const isPo = row.kind === 'po';
   const superAdmins = await User.find({ isActive: { $ne: false }, $or: [{ role: isPo ? /^(?:(super[\s_-]*)?admin|manager)$/i : /^(super[\s_-]*)?admin$/i }, { roles: isPo ? /^(?:(super[\s_-]*)?admin|manager)$/i : /^(super[\s_-]*)?admin$/i }] }).select('email').lean();
   for (const admin of superAdmins) add(admin.email);

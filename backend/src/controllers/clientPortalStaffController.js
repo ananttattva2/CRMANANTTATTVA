@@ -24,10 +24,38 @@ exports.list = async (req, res) => {
       const regex = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       filter.$or = [{ lead: { $in: visible.filter(row => regex.test(row.company || '') || regex.test(row.leadCode || '')).map(row => row._id) } }, { applicantType: regex }, { name: regex }, { 'serviceContext.poNumber': regex }, { 'serviceContext.annualReturnYear': regex }, { 'serviceContext.servicesOffered': regex }];
     }
-    const [total, rows] = await Promise.all([Upload.countDocuments(filter), Upload.find(filter).sort({ createdAt: -1 }).skip((page - 1) * 25).limit(25).select('lead applicantType dataType serviceKey serviceContext name url size uploadedBy createdAt notificationStatus').lean()]);
+    const [total, rows] = await Promise.all([Upload.countDocuments(filter), Upload.find(filter).sort({ createdAt: -1 }).skip((page - 1) * 25).limit(25).select('lead applicantType dataType serviceKey serviceContext name url size uploadedBy createdAt notificationStatus validation').lean()]);
+    const reviews = await require('../services/clientUploadReviews').reviewsFor(rows);
     const workflows = await uploadWorkflows(rows, visible);
     const companies = new Map(visible.map(row => [String(row._id), row]));
-    return res.json({ total, page, pages: Math.max(1, Math.ceil(total / 25)), rows: rows.map(row => ({ ...row, workflows: workflows.get(String(row._id)) || [], company: companies.get(String(row.lead))?.company || 'Client company', leadCode: companies.get(String(row.lead))?.leadCode || '' })) });
+    return res.json({ total, page, pages: Math.max(1, Math.ceil(total / 25)), rows: rows.map(row => ({ ...row, review: reviews.get(String(row._id)), workflows: workflows.get(String(row._id)) || [], company: companies.get(String(row.lead))?.company || 'Client company', leadCode: companies.get(String(row.lead))?.leadCode || '' })) });
   } catch { return res.status(503).json({ error: 'Client uploads could not be loaded. Please retry.' }); }
 };
 exports.uploadLeadFilter = uploadLeadFilter;
+
+async function authorizedUpload(req) {
+  const mongoose = require('mongoose');
+  if (!mongoose.isValidObjectId(req.params.id)) throw Object.assign(new Error('Invalid upload.'), { status: 400 });
+  const row = await Upload.findOne({ _id: req.params.id, kind: 'excel' }).lean();
+  if (!row) throw Object.assign(new Error('Upload not found.'), { status: 404 });
+  const scope = await getVisibleUserScope(req.user);
+  const assignedClients = scope === null ? [] : await Client.find(ownerFilter(scope, 'createdBy', 'adminControls.assignedTo', ['data.importMeta.assignedTo', 'data.importMeta.userEmail', 'data.importMeta.createdByEmail'])).select('selectedLead').lean();
+  const linked = assignedClients.some(client => String(client.selectedLead) === String(row.lead));
+  const filter = uploadLeadFilter(scope);
+  if (!await Lead.exists(linked ? { _id: row.lead } : { $and: [{ _id: row.lead }, filter] })) throw Object.assign(new Error('This upload is outside your client assignments.'), { status: 403 });
+  return row;
+}
+const respondError = (res, error) => res.status(error.status || 503).json({ error: error.status ? error.message : 'The review could not be saved. Please retry.' });
+exports.download = async (req, res) => {
+  try { const row = await authorizedUpload(req); const review = await require('../services/clientUploadReviews').recordDownload(row, req.user); res.json({ url: row.url, review }); }
+  catch (error) { respondError(res, error); }
+};
+exports.review = async (req, res) => {
+  try { const row = await authorizedUpload(req); const service = require('../services/clientUploadReviews'); res.json({ review: service.publicReview(await service.getReview(row)) }); }
+  catch (error) { respondError(res, error); }
+};
+exports.saveReview = async (req, res) => {
+  try { const row = await authorizedUpload(req); const review = await require('../services/clientUploadReviews').submitReview(row, req.body || {}, req.user); res.json({ review }); }
+  catch (error) { respondError(res, error); }
+};
+exports.authorizedUpload = authorizedUpload;

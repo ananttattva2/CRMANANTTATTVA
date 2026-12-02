@@ -8,7 +8,7 @@ test('Excel receipt emails reach deduplicated SPOCs and closing user with escape
   const original = { lead: Lead.findById, users: User.find, portal: portal.loadPortalData, mail: mailer.sendMail };
   const sent = [];
   Lead.findById = () => ({ lean: async () => ({ company: '<Client & Co>', leadCode: 'L-123', closedBy: 'closer', closedByEmail: 'CLOSER@example.com' }) });
-  User.find = filter => ({ select: () => ({ lean: async () => filter.$or ? [{ email: 'superadmin@example.com' }, { email: 'spoc@example.com' }] : [{ email: 'closer@example.com' }] }) });
+  User.find = filter => ({ select: () => ({ lean: async () => filter.email ? [] : filter.$or ? [{ email: 'superadmin@example.com' }, { email: 'spoc@example.com' }] : [{ email: 'closer@example.com' }] }) });
   portal.loadPortalData = async () => ({ clients: [{ _id: 'lead1', spoc: { email: 'spoc@example.com' }, assignments: [{ spoc: { email: 'spoc@example.com' } }, { spoc: { email: 'service@example.com' } }] }] });
   mailer.sendMail = async (to, subject, html) => { sent.push({ to, subject, html }); if (to === 'service@example.com') throw new Error('Mail unavailable'); };
   const servicePath = require.resolve('../src/services/clientPortalUploadNotifications');
@@ -32,6 +32,7 @@ test('service-scoped purchase and sales receipts reach lead generator, selected 
   const sent = [];
   Lead.findById = () => ({ lean: async () => ({ company: 'Company', createdBy: 'creator-id', serviceSelections: [{ assignedServiceId: 'one', subApplicantType: 'Producer', closedAt: new Date() }] }) });
   User.find = filter => ({ select: () => ({ lean: async () => {
+    if (filter.email) return [];
     if (filter.$or) { assert.ok(filter.$or[0].role.test('admin')); assert.ok(filter.$or[0].role.test('super_admin')); assert.equal(filter.isActive.$ne, false); return [{ email: 'admin@example.com' }, { email: 'super@example.com' }, ...(filter.$or[0].role.test('manager') ? [{ email: 'manager@example.com' }] : [])]; }
     assert.ok(filter._id.$in.includes('creator-id')); return [{ email: 'creator@example.com' }];
   } }) });
@@ -50,4 +51,21 @@ test('service-scoped purchase and sales receipts reach lead generator, selected 
       assert.match(sent[0].html, /2025-26/); assert.match(sent[0].html, /003/); assert.match(sent[0].html, /Annual Return Filling/);
     }
   } finally { Lead.findById = original.lead; User.find = original.users; portal.loadPortalData = original.portal; mailer.sendMail = original.mail; delete require.cache[servicePath]; }
+});
+
+
+test('revised Excel notifies the selected SPOC manager without notifying unrelated managers', async t => {
+ t.mock.method(Lead,'findById',()=>({lean:async()=>({company:'Scoped client',createdBy:'creator',serviceSelections:[]})}));
+ t.mock.method(portal,'loadPortalData',async()=>({clients:[{_id:'lead1',assignments:[{assignedServiceId:'selected',spoc:{email:'spoc@example.com'}},{assignedServiceId:'other',spoc:{email:'other@example.com'}}]}]}));
+ t.mock.method(User,'find',filter=>({select:()=>({lean:async()=>{
+   if(filter.email){assert.deepEqual(filter.email.$in,['spoc@example.com']);return [{managerId:'manager'}];}
+   if(filter._id?.$in.includes('manager'))return [{email:'manager@example.com'}];
+   if(filter.$or)return [{email:'super@example.com'},{email:'admin@example.com'}];
+   return [];
+ }})}));
+ const sent=[];t.mock.method(mailer,'sendMail',async to=>sent.push(to));
+ const servicePath=require.resolve('../src/services/clientPortalUploadNotifications');delete require.cache[servicePath];
+ await require(servicePath).notifyUpload({lead:'lead1',kind:'excel',applicantType:'Producer',dataType:'purchase',serviceContext:{assignedServiceId:'selected'},uploadedBy:'client@example.com',name:'revised.xlsx',url:'https://files.test/revised.xlsx'});
+ assert.ok(sent.includes('manager@example.com'));assert.ok(sent.includes('spoc@example.com'));assert.ok(sent.includes('super@example.com'));assert.ok(sent.includes('admin@example.com'));assert.equal(sent.includes('other@example.com'),false);
+ delete require.cache[servicePath];
 });

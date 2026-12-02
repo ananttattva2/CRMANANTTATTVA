@@ -117,6 +117,10 @@ test('public HTTP routes reject unauthenticated access and malformed OTPs', asyn
     const overview = await fetch(`${base}/overview?email=other@example.com`);
     assert.equal(overview.status, 401);
     assert.equal(overview.headers.get('cache-control'), 'no-store');
+    for (const suffix of ['download', 'review']) {
+      const result = await fetch(`${base}/staff/uploads/507f1f77bcf86cd799439011/${suffix}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      assert.equal(result.status, 401);
+    }
     const malformed = await fetch(`${base}/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: { $ne: null } }) });
     assert.equal(malformed.status, 400);
     const invalidCode = await fetch(`${base}/verify-otp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'client@example.com', code: 'bad' }) });

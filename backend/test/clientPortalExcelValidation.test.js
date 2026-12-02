@@ -104,3 +104,35 @@ test('entity names and addresses reject special characters and mobile numbers re
   assert.equal(result.columns.find(column => column.column === 'F').checked, 1);
   assert.equal(result.preview[0].cells.find(cell => cell.column === 'F').valid, true);
 });
+
+
+test('non Cat-I capacity must be blank and Cat-II MLP gives a verification warning', async () => {
+ const f = await filledTemplate('Brand Owner_Procurement_Template 1.xlsx');
+ for (const category of ['Cat-II', 'Cat-III', 'Cat-IV']) {
+   f.sheet.getCell('H2').value = category;
+   let result = await validatePortalExcel(Buffer.from(await f.workbook.xlsx.writeBuffer()), options(f.schema));
+   assert.ok(result.errors.some(error => error.cell === 'I2' && /must be blank/.test(error.message)));
+ }
+ f.sheet.getCell('I2').value = null; f.sheet.getCell('H2').value = 'Cat-II'; f.sheet.getCell('G2').value = 'MLP';
+ const result = await validatePortalExcel(Buffer.from(await f.workbook.xlsx.writeBuffer()), options(f.schema));
+ assert.equal(result.valid, true); assert.ok(result.warnings.some(warning => warning.cell === 'G2' && /MLP/.test(warning.message)));
+ assert.equal(result.preview[0].cells.find(cell => cell.column === 'G').warning, true);
+});
+test('seller and buyer GSTIN must differ, case insensitively', async () => {
+ const f = await filledTemplate('Producer_export_Sales_Template.xlsx');
+ f.sheet.getCell('P2').value = '27ABCDE1234F1Z5'; f.sheet.getCell('Q2').value = '27abcde1234f1z5';
+ const result = await validatePortalExcel(Buffer.from(await f.workbook.xlsx.writeBuffer()), options(f.schema));
+ assert.ok(result.errors.some(error => error.cell === 'P2' && /cannot be the same/.test(error.message)));
+ assert.ok(result.errors.some(error => error.cell === 'Q2'));
+});
+test('quantity warnings compare the file distribution and preserve legitimate high-scale data', async () => {
+ const f = await filledTemplate('Producer_Procurement_Template 1.xlsx');
+ const values = [1,2,3,4,5,6,7,8,9,10,300,0.001,'001'];
+ values.forEach((value, index) => { for (const address of Object.keys(f.schema.headers)) { const col = address.replace(/\d+$/, ''); f.sheet.getCell(`${col}${index+2}`).value = f.sheet.getCell(`${col}2`).value; } f.sheet.getCell(`I${index+2}`).value = value; });
+ let result = await validatePortalExcel(Buffer.from(await f.workbook.xlsx.writeBuffer()), options(f.schema));
+ assert.equal(result.valid,true);
+ for (const cell of ['I12','I13','I14']) assert.ok(result.warnings.some(warning => warning.cell === cell), cell);
+ for(let row=2;row<15;row++)f.sheet.getCell(`I${row}`).value=10000+(row*100);
+ result = await validatePortalExcel(Buffer.from(await f.workbook.xlsx.writeBuffer()), options(f.schema));
+ assert.equal(result.totalWarnings,0);
+});

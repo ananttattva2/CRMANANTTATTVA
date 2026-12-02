@@ -140,6 +140,7 @@ const connectAndStartServices = singleFlight(function () {
       startApprovedQuotationPoReminderScheduler();
       startPostPoApprovalReminderScheduler();
       startLegalSlaReminderScheduler();
+      require('./services/clientUploadReviewNotifications').startClientUploadReviewScheduler();
       schedulerStarted = true;
     }
   }).catch(error => console.error('CRM startup services failed', safeMongoError(error)));
@@ -170,6 +171,13 @@ app.get('/api/health', (req, res) => res.json({
   cache: cacheStatus(),
   release: String(process.env.DEPLOY_COMMIT || process.env.RENDER_GIT_COMMIT || process.env.VERCEL_GIT_COMMIT_SHA || '').slice(0, 12) || undefined
 }));
+
+app.get('/api/internal/client-upload-review-reminders', async (req, res) => {
+  const secret = String(process.env.CRON_SECRET || '').trim();
+  if (!secret || String(req.get('authorization') || '').trim() !== `Bearer ${secret}`) return res.status(401).json({ error: 'Unauthorized cron request' });
+  try { res.json({ ok: true, ...await require('./services/clientUploadReviewNotifications').runClientUploadReviewReminders() }); }
+  catch { res.status(500).json({ error: 'Review reminders failed' }); }
+});
 
 app.get('/api/internal/post-po-approval-reminders', async (req, res) => {
   const secret = String(process.env.CRON_SECRET || '').trim();

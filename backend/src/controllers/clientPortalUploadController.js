@@ -7,7 +7,7 @@ const { contactEmailFilter } = require('../services/clientPortal');
 const { uploadBuffer, deleteStored } = require('../services/purchaseEmailProofService');
 const { applicantTypes } = require('../services/clientPortalApplicantTypes');
 const { notifyUpload } = require('../services/clientPortalUploadNotifications');
-const publicFile = row => ({ _id: row._id, lead: row.lead, kind: row.kind, applicantType: row.applicantType, dataType: row.dataType, serviceKey: row.serviceKey, serviceContext: row.serviceContext, notificationStatus: row.notificationStatus, name: row.name, url: row.url, size: row.size, uploadedAt: row.createdAt });
+const publicFile = row => ({ _id: row._id, lead: row.lead, kind: row.kind, applicantType: row.applicantType, dataType: row.dataType, serviceKey: row.serviceKey, serviceContext: row.serviceContext, notificationStatus: row.notificationStatus, name: row.name, url: row.url, size: row.size, uploadedAt: row.createdAt, review: row.review, validation: row.validation });
 exports.options = async (req, res) => {
   try { if (!mongoose.isValidObjectId(req.query.lead)) return res.status(400).json({ error: 'Choose a valid company.' });
     res.json(await applicantTypes(req.clientEmail, req.query.lead)); }
@@ -17,7 +17,8 @@ exports.list = async (req, res) => {
   try {
     const leads = await Lead.find(contactEmailFilter(req.clientEmail)).select('_id').lean();
     const rows = await Upload.find({ lead: { $in: leads.map(row => row._id) } }).sort({ createdAt: -1 }).limit(200).lean();
-    res.json(rows.map(publicFile));
+    const reviews = await require('../services/clientUploadReviews').reviewsFor(rows);
+    res.json(rows.map(row => publicFile({ ...row, review: reviews.get(String(row._id)) })));
   } catch { res.status(503).json({ error: 'Uploads could not be loaded. Please retry.' }); }
 };
 exports.create = async (req, res) => {
@@ -52,11 +53,15 @@ exports.create = async (req, res) => {
       if (!validation.valid) return res.status(422).json({ error: `Excel validation failed. Fix ${validation.totalErrors} issue(s) shown below and upload the corrected file.`, code: 'EXCEL_VALIDATION_FAILED', validation });
     }
     stored = await uploadBuffer(b, file.originalname, types[ext], `crm/client-portal/${lead._id}/${kind}`);
-    const row = await Upload.create({ lead: lead._id, kind, serviceKey: context?.serviceKey, serviceContext: context ? { assignedServiceId: context.assignedServiceId, servicesOffered: context.servicesOffered, annualReturnYear: context.annualReturnYear, registrationYear: context.registrationYear, poYear: context.poYear, poNumber: context.poNumber } : undefined, dataType: kind === 'excel' ? dataType || undefined : undefined, applicantType: kind === 'excel' || context ? applicantType : undefined, notificationStatus: kind === 'excel' || kind === 'po' ? 'pending' : 'not_required', name: file.originalname.slice(0,255), url: stored.url, storageKey: stored.storageKey, size: file.size, uploadedBy: req.clientEmail });
+    const row = await Upload.create({ lead: lead._id, kind, serviceKey: context?.serviceKey, serviceContext: context ? { assignedServiceId: context.assignedServiceId, servicesOffered: context.servicesOffered, annualReturnYear: context.annualReturnYear, registrationYear: context.registrationYear, poYear: context.poYear, poNumber: context.poNumber } : undefined, dataType: kind === 'excel' ? dataType || undefined : undefined, applicantType: kind === 'excel' || context ? applicantType : undefined, validation: validation ? { totalWarnings: validation.totalWarnings || 0, warnings: validation.warnings || [] } : undefined, notificationStatus: kind === 'excel' || kind === 'po' ? 'pending' : 'not_required', name: file.originalname.slice(0,255), url: stored.url, storageKey: stored.storageKey, size: file.size, uploadedBy: req.clientEmail });
     if (kind === 'po' && context?.assignedServiceId) {
       await Lead.updateOne({ _id: lead._id, assignments: { $elemMatch: { assignedServiceId: context.assignedServiceId, poStatus: 'provisional', clientPoReceivedAt: { $exists: false } } } }, { $set: { 'assignments.$.clientPoReceivedAt': new Date().toISOString(), 'assignments.$.clientPoFileUrl': row.url } }).catch(() => {});
     }
-    stored = null; // A saved upload must survive email or status update failures.
+    stored = null; // The saved upload remains authoritative if review setup is retried.
+    if (kind === 'excel') {
+      try { row.review = require('../services/clientUploadReviews').publicReview(await require('../services/clientUploadReviews').registerUpload(row)); }
+      catch (error) { console.error('Client upload review setup pending', { name: error.name }); }
+    }
     if (kind === 'excel' || kind === 'po') {
       try {
         const result = await notifyUpload(row);

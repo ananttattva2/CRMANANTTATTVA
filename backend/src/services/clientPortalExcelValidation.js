@@ -50,6 +50,15 @@ async function validatePortalExcel(buffer, { applicantType, dataType = 'purchase
     if (label === 'mobilenumber') return [{ column: field.column, field: field.label, pattern: /^\d{10}$/, message: 'Enter exactly 10 digits, without spaces, country code or special characters.' }];
     return [];
   });
+  const fieldKey = label => label.toLowerCase().replace(/[^a-z]/g, '');
+  const findField = pattern => fields.find(field => pattern.test(fieldKey(field.label)));
+  const category = findField(/^categoryofplastic$/), capacity = findField(/^caticontainercapacity$/);
+  const material = findField(/^plasticmaterialtype$/), seller = findField(/^sellergst(in)?$/), buyer = findField(/^buyergst(in)?$/);
+  const quantityFields = fields.filter(field => /^(totalplasticquantity|qtyofplastic)/.test(fieldKey(field.label)) || (schema.headerRows > 1 && !/total|sr|state|year/i.test(field.label)));
+  const quantitySamples = new Map(quantityFields.map(field => [field.column, []]));
+  const warnings = [], warningCells = new Set();
+  let totalWarnings = 0;
+  const warn = warning => { const field = fields.find(item => item.column === warning.cell.replace(/\d+$/, '')); if (field) field.warnings = (field.warnings || 0) + 1; totalWarnings++; warningCells.add(warning.cell); if (warnings.length < 500) warnings.push(warning); };
   const preview = [];
   const errors = [];
   let totalErrors = 0, rowCount = 0;
@@ -85,8 +94,32 @@ async function validatePortalExcel(buffer, { applicantType, dataType = 'purchase
       rowErrors.add(rule.column);
       add({ sheet: sheet.name, row: rowNumber, cell: cell.address, column: rule.field, value: raw, message: rule.message, allowed: [] });
     }
+    const readField = field => field ? normalize(valueOf(row.getCell(field.column))) : '';
+    const crossIssue = (field, message, severity = 'error') => {
+      const cell = row.getCell(field.column);
+      const issue = { sheet: sheet.name, row: rowNumber, cell: cell.address, column: field.label, value: readField(field), message, allowed: [] };
+      if (severity === 'warning') warn(issue);
+      else { rowErrors.add(field.column); add(issue); }
+    };
+    const cat = readField(category).toUpperCase().replace(/[^IV]/g, '');
+    if (capacity && ['II', 'III', 'IV'].includes(cat) && readField(capacity)) crossIssue(capacity, 'Cat-I Container Capacity must be blank for Cat-II, Cat-III and Cat-IV.');
+    if (seller && buyer && readField(seller) && readField(seller).toUpperCase().replace(/\s/g, '') === readField(buyer).toUpperCase().replace(/\s/g, '')) {
+      crossIssue(seller, 'Seller GSTIN and Buyer GSTIN cannot be the same.');
+      crossIssue(buyer, 'Buyer GSTIN must be different from Seller GSTIN.');
+    }
+    if (material && cat === 'II' && readField(material).toUpperCase() === 'MLP') crossIssue(material, 'Please verify: MLP material is entered against Cat-II.', 'warning');
+    for (const field of quantityFields) {
+      const raw = readField(field), cell = row.getCell(field.column);
+      if (!raw) continue;
+      const number = Number(raw.replace(/,/g, ''));
+      if (!Number.isFinite(number) || number < 0) crossIssue(field, 'Enter a numeric quantity of zero or more.');
+      else {
+        quantitySamples.get(field.column).push({ number, row: rowNumber, cell: cell.address, value: raw });
+        if (/^0\d+(?:\.\d+)?$/.test(raw) || (typeof cell.numFmt === 'string' && /^0{2,}(?:\.0+)?$/.test(cell.numFmt))) crossIssue(field, 'Verify this quantity: leading zeros may indicate a typing or number-format error.', 'warning');
+      }
+    }
     const cells = fields.map(field => {
-      const checked = schema.rules.some(rule => rule.column === field.column) || additionalRules.some(rule => rule.column === field.column);
+      const checked = [category, capacity, material, seller, buyer, ...quantityFields].some(item => item?.column === field.column) || schema.rules.some(rule => rule.column === field.column) || additionalRules.some(rule => rule.column === field.column);
       const value = normalize(valueOf(row.getCell(field.column)));
       if (value) field.filled++;
       if (checked) field.checked++;
@@ -95,8 +128,19 @@ async function validatePortalExcel(buffer, { applicantType, dataType = 'purchase
     });
     if (preview.length < 20) preview.push({ row: rowNumber, cells });
   });
+  // Compare positive quantities on a log scale so tiny and very large values
+  // receive symmetric review warnings. Small files do not establish a baseline.
+  const median = values => { const sorted = [...values].sort((a,b) => a-b); const middle = Math.floor(sorted.length / 2); return sorted.length % 2 ? sorted[middle] : (sorted[middle-1] + sorted[middle]) / 2; };
+  for (const field of quantityFields) {
+    const samples = quantitySamples.get(field.column), positive = samples.filter(item => item.number > 0);
+    if (positive.length < 5) continue;
+    const logs = positive.map(item => Math.log(item.number)), center = median(logs);
+    const spread = Math.max(Math.log(10), 4 * 1.4826 * median(logs.map(value => Math.abs(value - center))));
+    for (const item of samples) if (item.number === 0 || Math.abs(Math.log(item.number) - center) > spread) warn({ sheet: sheet.name, row: item.row, cell: item.cell, column: field.label, value: item.value, message: `Unusually ${item.number < Math.exp(center) ? 'low' : 'high'} quantity compared with this file. Please verify the value and unit.`, allowed: [] });
+  }
+  for (const row of preview) for (const cell of row.cells) cell.warning = warningCells.has(`${cell.column}${row.row}`);
   if (!rowCount) return failure('No completed data rows were found. Fill the downloaded template before uploading.', { sheet: sheet.name });
-  return { valid: totalErrors === 0, template: schema.filename, sheet: sheet.name, rowCount, totalErrors, errors, columns: fields, preview, truncated: totalErrors > errors.length };
+  return { valid: totalErrors === 0, template: schema.filename, sheet: sheet.name, rowCount, totalErrors, errors, totalWarnings, warnings, warningsTruncated: totalWarnings > warnings.length, columns: fields, preview, truncated: totalErrors > errors.length };
 }
 
 module.exports = { validatePortalExcel };
