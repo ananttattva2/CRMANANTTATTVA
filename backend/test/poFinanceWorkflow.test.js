@@ -66,3 +66,23 @@ test('PO signature ignores bookkeeping but rejects changed commercial details', 
  assert.throws(() => requireUnchanged(approval, { ...live, poYearRows: [{ ...live.poYearRows[0], poAmount: 200 }] }, service), error => error.status === 409);
  assert.throws(() => requireUnchanged(approval, { ...live, poYearRows: [{ ...live.poYearRows[0], poFileUrl: 'https://example.test/new.pdf' }] }, service), error => error.status === 409);
 });
+
+
+test('Finance explicitly reviews PO-number-only correction; financial changes still require Admin', () => {
+ const { requireUnchanged } = require('../src/controllers/poFinanceController')._test;
+ const service = { servicesOffered: 'New Registration' };
+ const original = { poStatus: 'received', poYearRows: [{ poNumber: 'AT/26-27/525', poAmount: 28300, paymentTerm: '50% advance', poFileUrl: 'https://example.test/po.pdf' }] };
+ const makeApproval = () => ({ payload: { ...original, service }, poReview: { adminApproval: { name: 'Admin' }, sourceSignature: 'old', history: [], terms: [{ poNumber: 'AT/26-27/525' }] } });
+ const live = { ...original, poYearRows: [{ ...original.poYearRows[0], poNumber: 'ATPL/Nov/01' }] };
+ const approval = makeApproval();
+ assert.throws(() => requireUnchanged(approval, live, service), error => error.status === 409 && error.poNumberCorrection.changes[0].current === 'ATPL/Nov/01');
+ assert.throws(() => requireUnchanged(approval, live, service, 'stale'), error => error.status === 409);
+ requireUnchanged(approval, live, service, sourceSignature(live, service));
+ assert.equal(approval.poReview.terms[0].poNumber, 'ATPL/Nov/01');
+ assert.equal(approval.poReview.history[0].event, 'PO_NUMBER_CORRECTION_REVIEWED');
+ assert.equal(approval.payload.poYearRows[0].poNumber, 'ATPL/Nov/01');
+ const changed = { ...live, poYearRows: [{ ...live.poYearRows[0], poAmount: 30000 }] };
+ assert.throws(() => requireUnchanged(makeApproval(), changed, service, sourceSignature(changed, service)), error => error.status === 409 && !error.poNumberCorrection);
+ const proofChanged = { ...live, poYearRows: [{ ...live.poYearRows[0], poFileUrl: 'https://example.test/different.pdf' }] };
+ assert.throws(() => requireUnchanged(makeApproval(), proofChanged, service, sourceSignature(proofChanged, service)), error => error.status === 409 && !error.poNumberCorrection);
+});

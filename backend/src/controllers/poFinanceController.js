@@ -137,7 +137,8 @@ async function filterAssignedLeadOwnerApprovals(approvals, user) {
 function report(res, error) {
   console.error('PO review failed', { name: error.name, code: error.code, status: error.status });
   return res.status(error.status || 503).json({ error: error.status ? error.message : 'Unable to save this PO review. Refresh and try again.',
-    ...(error.paymentDateRequired ? { paymentDateRequired: true } : {}) });
+    ...(error.paymentDateRequired ? { paymentDateRequired: true } : {}),
+    ...(error.poNumberCorrection ? { poNumberCorrection: error.poNumberCorrection } : {}) });
 }
 async function deliverDecisionNotification(notification) {
   try {
@@ -183,7 +184,7 @@ async function inTransaction(id, work) {
     return result;
   } finally { await session.endSession(); }
 }
-function requireUnchanged(approval, assignment, service) {
+function requireUnchanged(approval, assignment, service, acknowledgedSignature = '') {
   const current = sourceSignature(assignment, service);
   if (approval.poReview?.sourceSignature === current) return;
   // Older hashes included Mongoose internals. Recover only when the complete
@@ -193,6 +194,36 @@ function requireUnchanged(approval, assignment, service) {
     && hasReceivedOriginalPo(assignment) && snapshot.service
     && sourceSignature({ ...snapshot, poStatus: snapshot.poStatus || 'received' }, snapshot.service) === current) {
     approval.poReview.sourceSignature = current;
+    return;
+  }
+  // A corrected PO reference can be reviewed by Finance only when every
+  // other commercial field, service and proof still matches Admin's snapshot.
+  const liveRows = assignment.poYearRows || [];
+  const savedRows = snapshot.poYearRows || [];
+  const changes = savedRows.map((row, index) => ({
+    previous: String(row.poNumber || '').trim(), current: String(liveRows[index]?.poNumber || '').trim()
+  })).filter(row => row.previous !== row.current);
+  const corrected = { ...snapshot, poStatus: snapshot.poStatus || 'received',
+    poYearRows: savedRows.map((row, index) => ({ ...row, poNumber: liveRows[index]?.poNumber })) };
+  if (approval.poReview?.adminApproval && hasReceivedOriginalPo(assignment)
+    && savedRows.length === liveRows.length && changes.length
+    && changes.every(row => row.previous && row.current)
+    && sourceSignature(corrected, snapshot.service) === current) {
+    if (acknowledgedSignature !== current) {
+      throw Object.assign(new Error('The PO number was corrected after Admin approval. Review and confirm the current PO number below.'), {
+        status: 409, poNumberCorrection: { changes, signature: current }
+      });
+    }
+    approval.poReview.sourceSignature = current;
+    approval.poReview.history = [...(approval.poReview.history || []), {
+      event: 'PO_NUMBER_CORRECTION_REVIEWED', name: 'Finance review', at: new Date().toISOString(),
+      remarks: changes.map(row => `${row.previous} → ${row.current}`).join('; ')
+    }];
+    for (const field of ['terms', 'poSummary']) {
+      approval.poReview[field] = (approval.poReview[field] || []).map((row, index) => ({ ...row, poNumber: liveRows[index]?.poNumber || row.poNumber }));
+    }
+    approval.payload = { ...snapshot, poYearRows: corrected.poYearRows, poStatus: assignment.poStatus };
+    approval.markModified?.('payload');
     return;
   }
   fail(409, 'The PO details changed after Admin review. Resubmit the updated PO for Admin review before approving.');
@@ -287,7 +318,7 @@ exports.act = async (req, res) => {
   try {
     let notification;
     const result = await inTransaction(req.params.id, async ({ approval, lead, index, session }) => {
-      requireUnchanged(approval, lead.assignments[index], lead.serviceSelections?.[index]);
+      requireUnchanged(approval, lead.assignments[index], lead.serviceSelections?.[index], req.body.acknowledgedPoNumberSignature);
       const paymentDate = req.body.paymentDate;
       if (event === 'FINANCE_REFER' && !userHasAnyRole(req.user, ['accounts', 'finance'])) fail(403, 'Your role cannot perform this approval step.');
       const direct = event === 'FINANCE_REFER' && bypassLeadOwner(await referralOwner(approval, lead, index, session));
