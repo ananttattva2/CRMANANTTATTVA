@@ -184,7 +184,18 @@ async function inTransaction(id, work) {
   } finally { await session.endSession(); }
 }
 function requireUnchanged(approval, assignment, service) {
-  if (approval.poReview?.sourceSignature !== sourceSignature(assignment, service)) fail(409, 'The PO details changed after Admin review. Reopen the latest PO details before approving.');
+  const current = sourceSignature(assignment, service);
+  if (approval.poReview?.sourceSignature === current) return;
+  // Older hashes included Mongoose internals. Recover only when the complete
+  // submitted PO snapshot still matches the live business data.
+  const snapshot = approval.payload || {};
+  if (Array.isArray(snapshot.poYearRows) && snapshot.poYearRows.length
+    && hasReceivedOriginalPo(assignment) && snapshot.service
+    && sourceSignature({ ...snapshot, poStatus: snapshot.poStatus || 'received' }, snapshot.service) === current) {
+    approval.poReview.sourceSignature = current;
+    return;
+  }
+  fail(409, 'The PO details changed after Admin review. Resubmit the updated PO for Admin review before approving.');
 }
 function clearRejectedPoClosure(lead, index) {
   const assignment = lead?.assignments?.[index];
@@ -241,7 +252,7 @@ exports.initialApproval = async (req, res) => {
       const { resolveApprovalPoProof } = require('../services/poProofResolver');
       const submittedRows = rows.map((row, rowIndex) => ({ ...row, ...resolveApprovalPoProof({ approval, normalizedRow: row, rowIndex }) }));
       const poSummary = submittedRows.map(row => ({ poNumber: row.poNumber || row.poNo || '', poAmount: Number(row.poAmount) || 0, currency: row.currency || 'INR', poDate: row.poDate || '', fy: row.fy || row.poFinancialYear || '', quotationNumber: row.quotationNumber || '', quotationBasicAmount: Number(row.quotationBasicAmount) || 0, poFileName: row.poFileName || '' }));
-      approval.payload = { ...(approval.payload || {}), poYearRows: submittedRows, service: lead.serviceSelections?.[index] || approval.payload?.service || {} };
+      approval.payload = { ...(approval.payload || {}), poYearRows: submittedRows, poStatus: lead.assignments[index].poStatus, service: lead.serviceSelections?.[index] || approval.payload?.service || {} };
       approval.markModified('payload');
       approval.poReview = { ...review, poSummary, sourceSignature: sourceSignature(lead.assignments[index], lead.serviceSelections?.[index]), terms: termsSnapshot(rows, quotations) };
       approval.approvalStatus = 'PARTIALLY_APPROVED';
@@ -282,6 +293,13 @@ exports.act = async (req, res) => {
       const direct = event === 'FINANCE_REFER' && bypassLeadOwner(await referralOwner(approval, lead, index, session));
       if (direct && !paymentDate) throw Object.assign(new Error('Enter the payment date for the Super Admin request.'), { status: 400, paymentDateRequired: true });
       const review = transition(approval.poReview, direct ? 'FINANCE_REFER_DIRECT' : event, req.user, req.body.remarks, req.body.version, new Date(), paymentDate);
+      const proofUrl = String(req.body.proof?.url || '').trim();
+      if (proofUrl && !/^https:\/\//i.test(proofUrl)) fail(400, 'Upload a valid proof file.');
+      if (proofUrl) {
+        const entry = review.history[review.history.length - 1];
+        entry.proof = { url: proofUrl, name: String(req.body.proof.name || 'Finance proof').slice(0, 250) };
+      }
+
       // Lead owner request: verify the user is the assignment's assigned staff.
       if (event === 'LEAD_OWNER_REQUEST') {
         const assignment = lead.assignments[index];
@@ -487,7 +505,7 @@ exports.resendOwnerNotification = async (req, res) => {
     return res.json({ ok: true, message: 'Lead owner email retry completed.', emailNotification });
   } catch (error) { return report(res, error); }
 };
-exports._test = { clearRejectedPoClosure, isAssignedLeadOwner, isAssignedStaff, filterAssignedLeadOwnerApprovals, resolveAssignmentIndex, ownerService };
+exports._test = { requireUnchanged, clearRejectedPoClosure, isAssignedLeadOwner, isAssignedStaff, filterAssignedLeadOwnerApprovals, resolveAssignmentIndex, ownerService };
 
 exports.approveSpecialClosure = async (req, res) => {
   try {

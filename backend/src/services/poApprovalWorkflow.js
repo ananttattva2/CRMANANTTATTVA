@@ -3,6 +3,7 @@ const { userHasAnyRole } = require('../utils/userRoles');
 const ACTIVE_STAGES = ['FINANCE_READY', 'LEAD_OWNER_PENDING', 'LEAD_CLOSURE_PENDING', 'FINANCE_RELEASED'];
 function fail(status, message) { throw Object.assign(new Error(message), { status }); }
 function canonical(value) {
+  if (value && typeof value.toObject === 'function') value = value.toObject();
   if (value instanceof Date) return value.toISOString();
   if (value?.toHexString) return value.toHexString();
   if (Array.isArray(value)) return value.map(canonical);
@@ -13,7 +14,7 @@ function sourceSignature(assignment = {}, service = {}) {
   return createHash('sha256').update(JSON.stringify(canonical({
     service: Object.fromEntries(['assignedServiceId', 'eprCategory', 'applicantType', 'subApplicantType', 'piboCategory', 'servicesOffered', 'applicableService', 'financialYear', 'firstAnnualReturnYearApplicable'].map(key => [key, service[key]])),
     poStatus: assignment.poStatus || '', quotationSent: assignment.quotationSent || '',
-    poYearRows: (assignment.poYearRows || []).map(row => ({ ...row, currency: String(row.currency || 'INR').toUpperCase(), poAmount: Number(row.poAmount) || 0, quotationBasicAmount: Number(row.quotationBasicAmount) || 0, poFileSize: Number(row.poFileSize) || 0 })), earlierQuotationProofUrl: assignment.earlierQuotationProofUrl || ''
+    poYearRows: (assignment.poYearRows || []).map(value => { const row = typeof value?.toObject === 'function' ? value.toObject() : value; return ({ ...Object.fromEntries(['poNumber', 'poNo', 'poDate', 'fy', 'poFinancialYear', 'quotationId', 'quotationNumber', 'paymentTerm', 'terms', 'customTerms', 'poFileUrl', 'poProofUrl', 'poFileName', 'poFileMimeType', 'quotationSent', 'quotationItems', 'serviceAssignmentIds', 'assignedServiceId'].map(key => [key, row[key]])), currency: String(row.currency || 'INR').toUpperCase(), poAmount: Number(row.poAmount) || 0, quotationBasicAmount: Number(row.quotationBasicAmount) || 0, poFileSize: Number(row.poFileSize) || 0 }); }), earlierQuotationProofUrl: assignment.earlierQuotationProofUrl || ''
   }))).digest('hex');
 }
 function transition(review, event, user, remarks, expectedVersion, now = new Date(), paymentDate = '') {

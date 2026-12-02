@@ -52,3 +52,17 @@ test('Finance can send a direct referral with a payment date for Super Admin rev
  assert.equal(released.stage, 'FINANCE_RELEASED');
  assert.equal(transition(released, 'FINANCE_FINAL', actor('finance'), 'Final decision', 3).stage, 'FINALIZED');
 });
+
+
+test('PO signature ignores bookkeeping but rejects changed commercial details', () => {
+ const assignment = { poStatus: 'received', quotationSent: 'yes', poYearRows: [{ poNumber: 'AT/26-27/525', poAmount: 100, paymentTerm: '50% advance', poFileUrl: 'https://example.test/proof.pdf' }] };
+ const service = { eprCategory: 'Plastic' };
+ const { requireUnchanged } = require('../src/controllers/poFinanceController')._test;
+ const approval = { poReview: { sourceSignature: 'legacy-hash' }, payload: { ...assignment, service } };
+ delete approval.payload.poStatus;
+ const live = { ...assignment, poYearRows: assignment.poYearRows.map(row => ({ ...row, paymentStatus: 'PENDING', updatedAt: new Date() })) };
+ requireUnchanged(approval, live, service);
+ assert.equal(approval.poReview.sourceSignature, sourceSignature(live, service));
+ assert.throws(() => requireUnchanged(approval, { ...live, poYearRows: [{ ...live.poYearRows[0], poAmount: 200 }] }, service), error => error.status === 409);
+ assert.throws(() => requireUnchanged(approval, { ...live, poYearRows: [{ ...live.poYearRows[0], poFileUrl: 'https://example.test/new.pdf' }] }, service), error => error.status === 409);
+});
