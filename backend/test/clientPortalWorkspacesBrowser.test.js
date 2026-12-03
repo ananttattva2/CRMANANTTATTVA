@@ -23,7 +23,7 @@ for (const applicant of ['Producer', 'Importer', 'Brand Owner']) test(`${applica
     await page.click('.cp-service-card button'); await page.waitForSelector('.cp-upload-panel'); assert.equal(await page.$$('.cp-upload-panel').then(rows => rows.length), 2);
     const downloads = await page.$$eval('.cp-template-links a', links => links.map(link => ({ filename: link.download, href: link.getAttribute('href') })));
     assert.equal(downloads.length, applicant === 'Importer' ? 4 : applicant === 'Producer' ? 3 : 2);
-    assert.ok(downloads.every(link => link.filename.startsWith(applicant) && decodeURIComponent(link.href).endsWith(link.filename)));
+    assert.ok(downloads.every(link => link.filename.startsWith(applicant) && decodeURIComponent(link.href.split('?')[0]).endsWith(link.filename)));
     await page.screenshot({ path: path.resolve(__dirname, `../../reports/client-portal-templates-${applicant.replaceAll(' ', '-')}.png`), fullPage: true });
     await page.setViewport({ width: 390, height: 844 });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
@@ -85,4 +85,20 @@ for (const applicant of ['Producer', 'Importer', 'Brand Owner']) test(`${applica
     await page.click('.cp-freeze-notice button'); await page.waitForSelector('.cp-upload-panel'); assert.ok(await page.$eval('.cp-upload-panel', element => element.textContent.includes('Upload a purchase order')));
     assert.deepEqual(errors, []);
   } finally { await browser.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+
+test('multiple linked companies open from separate cards before showing applicant workspaces', async () => {
+ const clients=[{_id:'midmark',company:'MIDMARK INDIA PRIVATE LIMITED',leadCode:'L1',services:[{applicantType:'PIBO',subApplicantType:'Importer'}]},{_id:'test',company:'TEST',leadCode:'L2',services:[{applicantType:'PIBO',subApplicantType:'Producer'}]}];
+ const bundle=await esbuild.build({stdin:{resolveDir:path.resolve(__dirname,'../../frontend'),loader:'jsx',contents:`import React from 'react';import{createRoot}from'react-dom/client';import Page from './src/components/clientPortal/ApplicantWorkspace.jsx';const api={get:async()=>({data:[]})};createRoot(document.getElementById('root')).render(<Page clients={${JSON.stringify(clients)}} api={api} token="test" Table={()=>null} Section={({children})=><section>{children}</section>} onViewFile={()=>{}}/>);`},bundle:true,write:false,format:'iife',platform:'browser'});
+ const{default:puppeteer}=await import('puppeteer');const browser=await puppeteer.launch({headless:true,...(process.env.QUOTATION_CHROME_PATH?{executablePath:process.env.QUOTATION_CHROME_PATH}:{}),args:process.platform==='linux'?['--no-sandbox']:[]});
+ try{
+  const page=await browser.newPage();await page.setViewport({width:1440,height:1000});await page.setContent('<div id="root" class="cp" style="padding:28px"></div>');
+  await page.addStyleTag({content:fs.readFileSync(path.resolve(__dirname,'../../frontend/src/styles/client-portal.css'),'utf8')+fs.readFileSync(path.resolve(__dirname,'../../frontend/src/styles/client-workspace.css'),'utf8')});await page.addScriptTag({content:bundle.outputFiles[0].text});await page.waitForSelector('.cp-company-card');
+  assert.deepEqual(await page.$$eval('.cp-company-card h3',els=>els.map(el=>el.textContent)),['MIDMARK INDIA PRIVATE LIMITED','TEST']);assert.equal(await page.$('.cp-workspace-applicants'),null);
+  if(process.env.COMPANY_CARDS_SCREENSHOT)await page.screenshot({path:process.env.COMPANY_CARDS_SCREENSHOT,fullPage:true});
+  await page.click('.cp-company-card');await page.waitForSelector('.cp-workspace-applicants');assert.equal(await page.$eval('.cp-workspace-welcome h2',el=>el.textContent),'MIDMARK INDIA PRIVATE LIMITED');assert.deepEqual(await page.$$eval('.cp-applicant-cards h3',els=>els.map(el=>el.textContent)),['Importer']);
+  await page.click('.cp-back-workspaces');await page.waitForSelector('.cp-company-card');const cards=await page.$$('.cp-company-card');await cards[1].click();await page.waitForSelector('.cp-workspace-applicants');assert.equal(await page.$eval('.cp-workspace-welcome h2',el=>el.textContent),'TEST');assert.deepEqual(await page.$$eval('.cp-applicant-cards h3',els=>els.map(el=>el.textContent)),['Producer']);
+  await page.click('.cp-back-workspaces');await page.waitForSelector('.cp-company-card');await page.setViewport({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth),false);
+ }finally{await browser.close();}
 });

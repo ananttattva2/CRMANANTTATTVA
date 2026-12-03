@@ -120,10 +120,10 @@ test('non Cat-I capacity must be blank and Cat-II MLP gives a verification warni
 });
 test('seller and buyer GSTIN must differ, case insensitively', async () => {
  const f = await filledTemplate('Producer_export_Sales_Template.xlsx');
- f.sheet.getCell('P2').value = '27ABCDE1234F1Z5'; f.sheet.getCell('Q2').value = '27abcde1234f1z5';
+ f.sheet.getCell('Q2').value = '27ABCDE1234F1Z5'; f.sheet.getCell('R2').value = '27abcde1234f1z5';
  const result = await validatePortalExcel(Buffer.from(await f.workbook.xlsx.writeBuffer()), options(f.schema));
- assert.ok(result.errors.some(error => error.cell === 'P2' && /cannot be the same/.test(error.message)));
- assert.ok(result.errors.some(error => error.cell === 'Q2'));
+ assert.ok(result.errors.some(error => error.cell === 'Q2' && /cannot be the same/.test(error.message)));
+ assert.ok(result.errors.some(error => error.cell === 'R2'));
 });
 test('quantity warnings compare the file distribution and preserve legitimate high-scale data', async () => {
  const f = await filledTemplate('Producer_Procurement_Template 1.xlsx');
@@ -135,4 +135,27 @@ test('quantity warnings compare the file distribution and preserve legitimate hi
  for(let row=2;row<15;row++)f.sheet.getCell(`I${row}`).value=10000+(row*100);
  result = await validatePortalExcel(Buffer.from(await f.workbook.xlsx.writeBuffer()), options(f.schema));
  assert.equal(result.totalWarnings,0);
+});
+
+
+test('legacy client templates still validate without the new optional columns', async () => {
+ const ExcelJS=require('exceljs');const legacy=require('../src/data/cpcbTemplateRules.legacy.json').find(schema=>schema.filename==='Producer_Procurement_Template 1.xlsx');
+ const workbook=new ExcelJS.Workbook(),sheet=workbook.addWorksheet(legacy.sheet);
+ for(const [address,label] of Object.entries(legacy.headers)){sheet.getCell(address).value=label;const cell=sheet.getCell(address.replace(/1$/,'2'));if(/Name of the Entity/.test(label))cell.value='Legacy Entity';if(label==='Address')cell.value='Plot 12';if(label==='Mobile Number')cell.value='9876543210';}
+ for(const rule of legacy.rules)sheet.getCell(`${rule.column}2`).value=rule.allowed[0];
+ const result=await validatePortalExcel(Buffer.from(await workbook.xlsx.writeBuffer()),{applicantType:'Producer',dataType:'purchase',filename:'legacy.xlsx'});
+ assert.equal(result.valid,true,JSON.stringify(result.errors));
+});
+
+
+test('UOM and specific description accept text in every client template', async () => {
+ for(const schema of schemas){
+  const fixture=await filledTemplate(schema.filename);
+  for(const [address,label] of Object.entries(schema.headers)){
+   if(label==='UOM')fixture.sheet.getCell(address.replace(/\d+$/,String(fixture.row))).value='MT';
+   if(label==='Any Specific Description')fixture.sheet.getCell(address.replace(/\d+$/,String(fixture.row))).value='Lot #1 / Additional client details';
+  }
+  const result=await validatePortalExcel(Buffer.from(await fixture.workbook.xlsx.writeBuffer()),options(schema));
+  assert.equal(result.valid,true,`${schema.filename}: ${JSON.stringify(result.errors)}`);
+ }
 });

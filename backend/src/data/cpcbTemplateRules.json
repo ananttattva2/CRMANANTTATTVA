@@ -28,6 +28,8 @@
       "S3": "Compostable Plastic\n(Cat IV)",
       "T3": "Export Total",
       "U3": "Total (Pre + Post + Export)",
+      "V3": "UOM",
+      "W3": "Any Specific Description",
       "D4": "containers > 0.9l and < 4.9 l",
       "E4": "containers > 4.9 l",
       "F4": "containers < 0.9 l"
@@ -162,13 +164,15 @@
       "H1": "Category of Plastic",
       "I1": "Cat-I Container Capacity",
       "J1": "Total Plastic Quantity (Ton)",
-      "K1": "Financial Year",
-      "L1": "Date",
-      "M1": "HSN Code",
-      "N1": "Seller GST",
-      "O1": "Invoice Number/GST E-Invoice Number",
-      "P1": "Total Invoice Value",
-      "Q1": "Invoice File Name"
+      "K1": "UOM",
+      "L1": "Financial Year",
+      "M1": "Date",
+      "N1": "HSN Code",
+      "O1": "Seller GST",
+      "P1": "Invoice Number/GST E-Invoice Number",
+      "Q1": "Total Invoice Value",
+      "R1": "Invoice File Name",
+      "S1": "Any Specific Description"
     },
     "prefilled": {},
     "rules": [
@@ -306,12 +310,14 @@
       "I1": "Cat-I Container Capacity",
       "J1": "Total Plastic Quantity (Ton)",
       "K1": "Total Plastic Quantity (Ton)",
-      "L1": "Financial Year",
-      "M1": "Date (YYYY-MM-DD)",
-      "N1": "HSN Code",
-      "O1": "Buyer GST",
-      "P1": "Invoice Number/GST E-Invoice Number",
-      "Q1": "Total Invoice Value"
+      "L1": "UOM",
+      "M1": "Financial Year",
+      "N1": "Date (YYYY-MM-DD)",
+      "O1": "HSN Code",
+      "P1": "Buyer GST",
+      "Q1": "Invoice Number/GST E-Invoice Number",
+      "R1": "Total Invoice Value",
+      "S1": "Any Specific Description"
     },
     "prefilled": {},
     "rules": [
@@ -670,24 +676,26 @@
       "B1": "Category of Plastic",
       "C1": "Plastic Material Type",
       "D1": "Total Plastic Quantity (Tons)",
-      "E1": "Financial Year",
-      "F1": "Registration Type",
-      "G1": "Entity Type",
-      "H1": "Entity Name",
-      "I1": "Mobile Number",
-      "J1": "Address",
-      "K1": "State",
-      "L1": "Account Number",
-      "M1": "IFSC Code",
-      "N1": "Container Type",
-      "O1": "Seller GSTIN",
-      "P1": "Buyer GSTIN",
-      "Q1": "HSN Code",
-      "R1": "GST E-Invoice/Invoice Number",
-      "S1": "Prinipal Amount (₹)",
-      "T1": "Sales Date (dd/mm/yyy)",
-      "U1": "Invoice File Name\n(Shall exactly match the name of pdf uploaded in ZIP folder)",
-      "V1": "Application Number"
+      "E1": "UOM",
+      "F1": "Financial Year",
+      "G1": "Registration Type",
+      "H1": "Entity Type",
+      "I1": "Entity Name",
+      "J1": "Mobile Number",
+      "K1": "Address",
+      "L1": "State",
+      "M1": "Account Number",
+      "N1": "IFSC Code",
+      "O1": "Container Type",
+      "P1": "Seller GSTIN",
+      "Q1": "Buyer GSTIN",
+      "R1": "HSN Code",
+      "S1": "GST E-Invoice/Invoice Number",
+      "T1": "Prinipal Amount (₹)",
+      "U1": "Sales Date (dd/mm/yyy)",
+      "V1": "Invoice File Name\n(Shall exactly match the name of pdf uploaded in ZIP folder)",
+      "W1": "Application Number",
+      "X1": "Any Specific Description"
     },
     "prefilled": {},
     "rules": [
@@ -727,27 +735,27 @@
         "range": "C2:C500"
       },
       {
-        "column": "F",
+        "column": "G",
         "field": "Registration Type",
         "allowBlank": false,
         "allowed": [
           "Registered",
           "UnRegistered"
         ],
-        "range": "F2:F500"
+        "range": "G2:G500"
       },
       {
-        "column": "G",
+        "column": "H",
         "field": "Entity Type",
         "allowBlank": false,
         "allowed": [
           "Producer",
           "Brand Owner"
         ],
-        "range": "G2:G500"
+        "range": "H2:H500"
       },
       {
-        "column": "N",
+        "column": "O",
         "field": "Container Type",
         "allowBlank": true,
         "allowed": [
@@ -755,10 +763,10 @@
           "Containers > 4.9 L",
           "Containers < 0.9 L"
         ],
-        "range": "N2:N500"
+        "range": "O2:O500"
       },
       {
-        "column": "K",
+        "column": "L",
         "field": "State",
         "allowBlank": false,
         "allowed": [
@@ -799,7 +807,7 @@
           "Lakshadweep",
           "Ladakh"
         ],
-        "range": "K2:K500"
+        "range": "L2:L500"
       }
     ]
   },
@@ -814,23 +822,25 @@
       "B1": "Category of Plastic",
       "C1": "Plastic Material Type",
       "D1": "Total Plastic Quantity (Tons)",
-      "E1": "Financial Year",
-      "F1": "Registration Type",
-      "G1": "Entity Type",
-      "H1": "Entity Name",
-      "I1": "Mobile Number",
-      "J1": "Address",
-      "K1": "Country",
-      "L1": "Account Number",
-      "M1": "IFSC Code",
-      "N1": "Container Type",
-      "O1": "Seller GSTIN",
-      "P1": "Buyer GSTIN",
-      "Q1": "HSN Code",
-      "R1": "Invoice Number",
-      "S1": "Prinipal Amount (₹)",
-      "T1": "Sales Date (dd/mm/yyy)",
-      "U1": "Invoice File Name\n(Shall exactly match the name of pdf uploaded in ZIP folder)"
+      "E1": "UOM",
+      "F1": "Financial Year",
+      "G1": "Registration Type",
+      "H1": "Entity Type",
+      "I1": "Entity Name",
+      "J1": "Mobile Number",
+      "K1": "Address",
+      "L1": "Country",
+      "M1": "Account Number",
+      "N1": "IFSC Code",
+      "O1": "Container Type",
+      "P1": "Seller GSTIN",
+      "Q1": "Buyer GSTIN",
+      "R1": "HSN Code",
+      "S1": "Invoice Number",
+      "T1": "Prinipal Amount (₹)",
+      "U1": "Sales Date (dd/mm/yyy)",
+      "V1": "Invoice File Name\n(Shall exactly match the name of pdf uploaded in ZIP folder)",
+      "W1": "Any Specific Description"
     },
     "prefilled": {},
     "rules": [
@@ -870,26 +880,26 @@
         "range": "C2:C500"
       },
       {
-        "column": "F",
+        "column": "G",
         "field": "Registration Type",
         "allowBlank": false,
         "allowed": [
           "UnRegistered"
         ],
-        "range": "F2:F500"
+        "range": "G2:G500"
       },
       {
-        "column": "G",
+        "column": "H",
         "field": "Entity Type",
         "allowBlank": false,
         "allowed": [
           "Producer",
           "Brand Owner"
         ],
-        "range": "G2:G500"
+        "range": "H2:H500"
       },
       {
-        "column": "N",
+        "column": "O",
         "field": "Container Type",
         "allowBlank": true,
         "allowed": [
@@ -897,10 +907,10 @@
           "Containers > 4.9 L",
           "Containers < 0.9 L"
         ],
-        "range": "N2:N500"
+        "range": "O2:O500"
       },
       {
-        "column": "K",
+        "column": "L",
         "field": "Country",
         "allowBlank": false,
         "allowed": [
@@ -1169,7 +1179,7 @@
           "Zambia",
           "Zimbabwe"
         ],
-        "range": "K2:K500"
+        "range": "L2:L500"
       }
     ]
   },
@@ -1190,13 +1200,15 @@
       "H1": "Category of Plastic",
       "I1": "Cat-I Container Capacity",
       "J1": "Total Plastic Quantity (Ton)",
-      "K1": "Financial Year",
-      "L1": "Date",
-      "M1": "HSN Code",
-      "N1": "Seller GST",
-      "O1": "Invoice Number/GST E-Invoice Number",
-      "P1": "Total Invoice Value",
-      "Q1": "Invoice File Name"
+      "K1": "UOM",
+      "L1": "Financial Year",
+      "M1": "Date",
+      "N1": "HSN Code",
+      "O1": "Seller GST",
+      "P1": "Invoice Number/GST E-Invoice Number",
+      "Q1": "Total Invoice Value",
+      "R1": "Invoice File Name",
+      "S1": "Any Specific Description"
     },
     "prefilled": {},
     "rules": [
@@ -1327,25 +1339,27 @@
       "B1": "Category of Plastic",
       "C1": "Plastic Material Type",
       "D1": "Total Plastic Quantity (Tons)",
-      "E1": "Financial Year",
-      "F1": "% of Recycled Plastic Content",
-      "G1": "Registration Type",
-      "H1": "Entity Type",
-      "I1": "Entity Name",
-      "J1": "Mobile Number",
-      "K1": "Address",
-      "L1": "State",
-      "M1": "Account Number",
-      "N1": "IFSC Code",
-      "O1": "Container Type",
-      "P1": "Seller GSTIN",
-      "Q1": "Buyer GSTIN",
-      "R1": "HSN Code",
-      "S1": "GST E-Invoice/Invoice Number",
-      "T1": "Total Invoice Value",
-      "U1": "Sales Date (dd/mm/yyy)",
-      "V1": "Invoice File Name\n(Shall exactly match the name of pdf uploaded in ZIP folder)",
-      "W1": "Application Number"
+      "E1": "UOM",
+      "F1": "Financial Year",
+      "G1": "% of Recycled Plastic Content",
+      "H1": "Registration Type",
+      "I1": "Entity Type",
+      "J1": "Entity Name",
+      "K1": "Mobile Number",
+      "L1": "Address",
+      "M1": "State",
+      "N1": "Account Number",
+      "O1": "IFSC Code",
+      "P1": "Container Type",
+      "Q1": "Seller GSTIN",
+      "R1": "Buyer GSTIN",
+      "S1": "HSN Code",
+      "T1": "GST E-Invoice/Invoice Number",
+      "U1": "Total Invoice Value",
+      "V1": "Sales Date (dd/mm/yyy)",
+      "W1": "Invoice File Name\n(Shall exactly match the name of pdf uploaded in ZIP folder)",
+      "X1": "Application Number",
+      "Y1": "Any Specific Description"
     },
     "prefilled": {},
     "rules": [
@@ -1385,27 +1399,27 @@
         "range": "C2:C500"
       },
       {
-        "column": "G",
+        "column": "H",
         "field": "Registration Type",
         "allowBlank": false,
         "allowed": [
           "Registered",
           "UnRegistered"
         ],
-        "range": "G2:G500"
+        "range": "H2:H500"
       },
       {
-        "column": "H",
+        "column": "I",
         "field": "Entity Type",
         "allowBlank": false,
         "allowed": [
           "Producer",
           "Brand Owner"
         ],
-        "range": "H2:H500"
+        "range": "I2:I500"
       },
       {
-        "column": "O",
+        "column": "P",
         "field": "Container Type",
         "allowBlank": true,
         "allowed": [
@@ -1413,10 +1427,10 @@
           "Containers > 4.9 L",
           "Containers < 0.9 L"
         ],
-        "range": "O2:O500"
+        "range": "P2:P500"
       },
       {
-        "column": "L",
+        "column": "M",
         "field": "State",
         "allowBlank": false,
         "allowed": [
@@ -1457,7 +1471,7 @@
           "Lakshadweep",
           "Ladakh"
         ],
-        "range": "L2:L500"
+        "range": "M2:M500"
       }
     ]
   },
@@ -1472,24 +1486,26 @@
       "B1": "Category of Plastic",
       "C1": "Plastic Material Type",
       "D1": "Total Plastic Quantity (Tons)",
-      "E1": "Financial Year",
-      "F1": "% of Recycled Plastic Content",
-      "G1": "Registration Type",
-      "H1": "Entity Type",
-      "I1": "Entity Name",
-      "J1": "Mobile Number",
-      "K1": "Address",
-      "L1": "Country",
-      "M1": "Account Number",
-      "N1": "IFSC Code",
-      "O1": "Container Type",
-      "P1": "Seller GSTIN",
-      "Q1": "Buyer GSTIN",
-      "R1": "HSN Code",
-      "S1": "Invoice Number",
-      "T1": "Total Invoice Value",
-      "U1": "Sales Date (dd/mm/yyy)",
-      "V1": "Invoice File Name\n(Shall exactly match the name of pdf uploaded in ZIP folder)"
+      "E1": "UOM",
+      "F1": "Financial Year",
+      "G1": "% of Recycled Plastic Content",
+      "H1": "Registration Type",
+      "I1": "Entity Type",
+      "J1": "Entity Name",
+      "K1": "Mobile Number",
+      "L1": "Address",
+      "M1": "Country",
+      "N1": "Account Number",
+      "O1": "IFSC Code",
+      "P1": "Container Type",
+      "Q1": "Seller GSTIN",
+      "R1": "Buyer GSTIN",
+      "S1": "HSN Code",
+      "T1": "Invoice Number",
+      "U1": "Total Invoice Value",
+      "V1": "Sales Date (dd/mm/yyy)",
+      "W1": "Invoice File Name\n(Shall exactly match the name of pdf uploaded in ZIP folder)",
+      "X1": "Any Specific Description"
     },
     "prefilled": {},
     "rules": [
@@ -1529,26 +1545,26 @@
         "range": "C2:C500"
       },
       {
-        "column": "G",
+        "column": "H",
         "field": "Registration Type",
         "allowBlank": false,
         "allowed": [
           "UnRegistered"
         ],
-        "range": "G2:G500"
+        "range": "H2:H500"
       },
       {
-        "column": "H",
+        "column": "I",
         "field": "Entity Type",
         "allowBlank": false,
         "allowed": [
           "Producer",
           "Brand Owner"
         ],
-        "range": "H2:H500"
+        "range": "I2:I500"
       },
       {
-        "column": "O",
+        "column": "P",
         "field": "Container Type",
         "allowBlank": true,
         "allowed": [
@@ -1556,10 +1572,10 @@
           "Containers > 4.9 L",
           "Containers < 0.9 L"
         ],
-        "range": "O2:O500"
+        "range": "P2:P500"
       },
       {
-        "column": "L",
+        "column": "M",
         "field": "Country",
         "allowBlank": false,
         "allowed": [
@@ -1828,7 +1844,7 @@
           "Zambia",
           "Zimbabwe"
         ],
-        "range": "L2:L500"
+        "range": "M2:M500"
       }
     ]
   },
@@ -1848,13 +1864,15 @@
       "G1": "Plastic Material Type",
       "H1": "Category of Plastic",
       "I1": "Qty. of Plastic (MT)",
-      "J1": "Financial Year",
-      "K1": "Date",
-      "L1": "HSN Code",
-      "M1": "Seller GST",
-      "N1": "Invoice Number/GST E-Invoice Number",
-      "O1": "Total Invoice Value",
-      "P1": "Invoice File Name"
+      "J1": "UOM",
+      "K1": "Financial Year",
+      "L1": "Date",
+      "M1": "HSN Code",
+      "N1": "Seller GST",
+      "O1": "Invoice Number/GST E-Invoice Number",
+      "P1": "Total Invoice Value",
+      "Q1": "Invoice File Name",
+      "R1": "Any Specific Description"
     },
     "prefilled": {},
     "rules": [

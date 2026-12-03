@@ -1,5 +1,5 @@
 const ExcelJS = require('exceljs');
-const schemas = require('../data/cpcbTemplateRules.json');
+const schemas = [...require('../data/cpcbTemplateRules.json'), ...require('../data/cpcbTemplateRules.legacy.json')];
 const normalize = value => String(value ?? '').trim().replace(/\s+/g, ' ');
 const applicantKey = value => String(value || '').toLowerCase().replace(/[^a-z]/g, '');
 const valueOf = cell => {
@@ -19,9 +19,10 @@ async function validatePortalExcel(buffer, { applicantType, dataType = 'purchase
   let workbook;
   try { workbook = new ExcelJS.Workbook(); await workbook.xlsx.load(buffer); }
   catch { return failure('This Excel workbook could not be read. Download the correct template and upload a valid .xlsx file.'); }
-  const matches = workbook.worksheets.filter(sheet => sheet.state === 'visible').flatMap(sheet => candidates.filter(schema => Object.entries(schema.headers).every(([address, expected]) => normalize(valueOf(sheet.getCell(address))) === normalize(expected))).map(schema => ({ sheet, schema })));
+  const allMatches = workbook.worksheets.filter(sheet => sheet.state === 'visible').flatMap(sheet => candidates.filter(schema => Object.entries(schema.headers).every(([address, expected]) => normalize(valueOf(sheet.getCell(address))) === normalize(expected))).map(schema => ({ sheet, schema })));
+  const matches = allMatches.filter(match => !allMatches.some(other => other.sheet === match.sheet && Object.keys(other.schema.headers).length > Object.keys(match.schema.headers).length));
   if (matches.length !== 1) {
-    const result = failure(`The workbook layout does not match the selected ${applicantType} ${dataType} template. Keep all original column headings and use one of the templates below.`, { allowed: candidates.map(item => item.filename) });
+    const result = failure(`The workbook layout does not match the selected ${applicantType} ${dataType} template. Keep all original column headings and use one of the templates below.`, { allowed: [...new Set(candidates.map(item => item.filename))] });
     if (!matches.length) {
       const closest = workbook.worksheets.filter(sheet => sheet.state === 'visible').flatMap(sheet => candidates.map(schema => ({ sheet, schema, differences: Object.entries(schema.headers).filter(([address, expected]) => normalize(valueOf(sheet.getCell(address))) !== normalize(expected)) }))).sort((a, b) => a.differences.length - b.differences.length)[0];
       if (closest) {
@@ -54,7 +55,7 @@ async function validatePortalExcel(buffer, { applicantType, dataType = 'purchase
   const findField = pattern => fields.find(field => pattern.test(fieldKey(field.label)));
   const category = findField(/^categoryofplastic$/), capacity = findField(/^caticontainercapacity$/);
   const material = findField(/^plasticmaterialtype$/), seller = findField(/^sellergst(in)?$/), buyer = findField(/^buyergst(in)?$/);
-  const quantityFields = fields.filter(field => /^(totalplasticquantity|qtyofplastic)/.test(fieldKey(field.label)) || (schema.headerRows > 1 && !/total|sr|state|year/i.test(field.label)));
+  const quantityFields = fields.filter(field => /^(totalplasticquantity|qtyofplastic)/.test(fieldKey(field.label)) || (schema.headerRows > 1 && !['uom', 'anyspecificdescription'].includes(fieldKey(field.label)) && !/total|sr|state|year/i.test(field.label)));
   const quantitySamples = new Map(quantityFields.map(field => [field.column, []]));
   const warnings = [], warningCells = new Set();
   let totalWarnings = 0;

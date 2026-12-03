@@ -23,7 +23,7 @@ async function getReview(row) {
   const latest = await Upload.findOne(scopeFilter(row)).sort({ createdAt: -1, _id: -1 }).lean();
   return registerUpload(latest || row);
 }
-const publicReview = review => review ? { id: review._id, status: review.status, revision: review.revision, latestUpload: review.latestUpload,
+const publicReview = review => review ? { id: review._id, status: review.status, revision: review.revision, latestUpload: review.latestUpload, uploadedAt: review.latestCreatedAt,
   tasks: review.tasks || [], rounds: (review.rounds || []).map(({ emailLease, attempts, ...round }) => round), history: review.history || [],
   downloadedAt: review.downloadedAt, reminderAt: review.reminderAt, completedAt: review.completedAt } : null;
 async function reviewsFor(rows) {

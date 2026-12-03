@@ -31,11 +31,18 @@ test('initial receipt, partial tasks, revised checklist and client history work 
   const client={...revised,status:'partial',tasks:all,downloadedAt:'2026-12-02T05:00:00Z',rounds:[...revised.rounds,{id:'round2',tasks:all,remarks:next.remarks,by:{name:'Account reviewer'}}],history:[{id:'e1',type:'uploaded',at:'2026-12-01T05:00:00Z',actor:{name:'Client'},filename:'Purchase.xlsx'},{id:'e2',type:'review_sent',at:'2026-12-02T05:00:00Z',actor:{name:'Account reviewer'},roundId:'round2'}]};
   await page.evaluate(review=>window.showReview(review,true),client);await page.waitForSelector('.ur-stepper');await page.click('.ur-history summary');
   for(const task of all)assert.ok((await page.$eval('#root',el=>el.textContent)).includes(task.text));
-  assert.match(await page.$eval('.ur-status',el=>el.textContent),/Partially received/);assert.equal(await page.$$('.ur-stepper li').then(els=>els.length),4);
+  assert.match(await page.$eval('.ur-status',el=>el.textContent),/Partially received/);assert.equal(await page.$$('.ur-stepper li').then(els=>els.length),3);
   if(process.env.UPLOAD_REVIEW_SCREENSHOT)await page.screenshot({path:process.env.UPLOAD_REVIEW_SCREENSHOT,fullPage:true});
   await page.setViewport({width:390,height:844});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);
   if(process.env.UPLOAD_REVIEW_MOBILE_SCREENSHOT)await page.screenshot({path:process.env.UPLOAD_REVIEW_MOBILE_SCREENSHOT,fullPage:true});
+  await page.evaluate(()=>window.showReview(null,true));await page.waitForSelector('.ur-stepper');assert.match(await page.$eval('.ur-status',el=>el.textContent),/Awaiting upload/);
+  await page.evaluate(()=>window.showReview({latestUpload:'latest',uploadedAt:'2026-12-03T05:00:00Z',status:'in_review',downloadedAt:'2026-12-03T05:10:00Z',rounds:[],history:[]},true));
+  assert.deepEqual(await page.$$eval('.ur-stepper li',els=>els.map(el=>el.dataset.state)),['done','active','pending']);
+  await page.evaluate(()=>window.showReview({latestUpload:'latest',uploadedAt:'2026-12-03T05:00:00Z',status:'partial',rounds:[{uploadId:'latest',at:'2026-12-03T06:00:00Z',tasks:[]}],history:[]},true));
+  assert.deepEqual(await page.$$eval('.ur-stepper li',els=>els.map(el=>el.dataset.state)),['done','done','active']);
+  await page.evaluate(()=>window.showReview({latestUpload:'latest',uploadedAt:'2026-12-03T05:00:00Z',status:'complete',completedAt:'2026-12-03T07:00:00Z',rounds:[],history:[]},true));
+  assert.deepEqual(await page.$$eval('.ur-stepper li',els=>els.map(el=>el.dataset.state)),['done','done','done']);
   assert.deepEqual(errors,[]);
  } finally {await browser.close();}
 });

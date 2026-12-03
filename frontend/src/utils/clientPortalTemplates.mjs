@@ -1,4 +1,4 @@
-const template = (filename, label) => ({ filename, label, url: `/templates/cpcb/${encodeURIComponent(filename)}` });
+const template = (filename, label) => ({ filename, label, url: `/templates/cpcb/${encodeURIComponent(filename)}?v=20261203-uom-description` });
 
 const templates = {
   brandowner: {
