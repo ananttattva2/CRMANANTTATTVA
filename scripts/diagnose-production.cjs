@@ -189,15 +189,6 @@ async function measure(name, run) {
       return { count: (payload?.pendingClients || []).filter(row =>
         /^CAPITAL COLOURS$/i.test(String(row.clientName || '').trim())).length };
     });
-    await measure('manglam-client-data-links', async () => {
-      const Lead = appRequire('./src/models/Lead');
-      const Client = appRequire('./src/models/Client');
-      const leads = await Lead.find({ leadCode: 'ATPL-LEAD-0067' }).select('_id leadCode serviceSelections.assignedServiceId serviceSelections.servicesOffered serviceSelections.subApplicantType serviceSelections.piboCategory').lean();
-      const clients = await Client.find({ $or: [{ selectedLead: { $in: leads.map(row => row._id) } }, { 'data.importMeta.leadNumber': 'ATPL-LEAD-0067' }, { 'data.basic.clientLegalName': /^MANGLAM PLASTICS PVT LTD$/i }, { 'data.companyOverview.companyName': /^MANGLAM PLASTICS PVT LTD$/i }] }).lean();
-      const count = value => Array.isArray(value) ? value.reduce((sum, entry) => sum + count(entry), 0) : value && typeof value === 'object' ? Object.values(value).reduce((sum, entry) => sum + count(entry), 0) : value !== null && value !== undefined && String(value).trim() !== '' ? 1 : 0;
-      const sections = data => Object.fromEntries(['companyOverview','basic','compliance','cte','cpcb','authorised'].map(key => [key, count(data?.[key])]));
-      return { leads, records: clients.map(row => ({ id: row._id, selectedLead: row.selectedLead, assignedServiceId: row.assignedServiceId, workflowStatus: row.workflowStatus, updatedAt: row.updatedAt, applicant: row.data?.basic?.piboCategory, snapshotService: row.data?.selectedLeadSnapshot?.assignedServiceId, sourceLeadId: row.data?.sourceLeadId, rootSections: sections(row.data), scopes: Object.entries(row.data?.serviceDetailsByAssignedServiceId || {}).map(([id,data]) => ({id, sections: sections(data)})), cpcbScopeIds: Object.keys(row.data?.cpcbDataByAssignedServiceId || {}) })) };
-    });
     if (quick) return;
     if (inventoryCollection) await measure('inventory-current-collection', async () => ({ collection: inventoryCollection, estimatedDocuments: await mongoose.connection.db.collection(inventoryCollection).estimatedDocumentCount({ maxTimeMS: 10000 }) }));
     await measure('authentication-user-query', async () => ({ found: Boolean(await appRequire('./src/models/User').findOne({ isActive: { $ne: false } }).select('_id').maxTimeMS(10000).lean()) }));

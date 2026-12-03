@@ -1224,11 +1224,22 @@ function uniqueClientMasterServices(services = []) {
 
 function activateAssignedService(data = {}, service = {}, serviceCount = 1) {
   const assignedServiceId = readAssignedServiceId(service);
-  const scoped = data.cpcbDataByAssignedServiceId?.[assignedServiceId];
+  const cpcbScope = data.cpcbDataByAssignedServiceId?.[assignedServiceId];
   const savedAssignmentId = String(data.assignedServiceId || data.selectedLeadSnapshot?.assignedServiceId || '').trim();
   const legacyServiceName = String(data.selectedLeadSnapshot?.servicesOffered || '').trim();
   const selectedServiceName = String(service.servicesOffered || '').trim();
   const scopedDetails = data.serviceDetailsByAssignedServiceId?.[assignedServiceId];
+  const scoped = {
+    ...(cpcbScope || {}),
+    ...(scopedDetails?.cpcbScreenshots ? { cpcbScreenshots: scopedDetails.cpcbScreenshots } : {}),
+    cpcb: scopedDetails?.cpcb || cpcbScope?.cpcb || cpcbScope?.details || cpcbScope
+  };
+  const scopedSection = (key, fallback) => {
+    const saved = scopedDetails?.[key];
+    if (Array.isArray(saved)) return saved.length ? saved : (allowLegacy ? data[key] || fallback : fallback);
+    if (saved && typeof saved === 'object') return allowLegacy ? mergeClientData(saved, data[key] || {}) : saved;
+    return allowLegacy ? data[key] || fallback : fallback;
+  };
   const address = service.addressData || {};
   const contact = service.contactData || {};
   const allowLegacy = savedAssignmentId
@@ -1359,14 +1370,14 @@ function activateAssignedService(data = {}, service = {}, serviceCount = 1) {
       businessCategory: service.businessCategory || (data.selectedLeadSnapshot?.businessCategory ?? ''),
       applicantType: service.applicantType || (data.selectedLeadSnapshot?.applicantType ?? '')
     },
-    compliance: allowLegacy ? (data.compliance || {}) : {},
-    msmeRows: allowLegacy && Array.isArray(data.msmeRows) ? data.msmeRows : [],
-    cte: allowLegacy ? (data.cte || { numberOfPlantsLocations: '', plantWiseDetails: [] }) : { numberOfPlantsLocations: '', plantWiseDetails: [] },
-    companyOverview: allowLegacy ? (data.companyOverview || {}) : {},
+    compliance: scopedSection('compliance', {}),
+    msmeRows: scopedSection('msmeRows', []),
+    cte: scopedSection('cte', { numberOfPlantsLocations: '', plantWiseDetails: [] }),
+    companyOverview: scopedSection('companyOverview', {}),
     cpcbScreenshotFiles: hasScopedScreenshots
       ? (Array.isArray(scoped.cpcbScreenshots) ? scoped.cpcbScreenshots : (Array.isArray(scoped.documents) ? scoped.documents : []))
       : (allowLegacy && Array.isArray(data.cpcbScreenshots) ? data.cpcbScreenshots : []),
-    processDiagrams: allowLegacy && Array.isArray(data.processDiagrams) ? data.processDiagrams : []
+    processDiagrams: scopedSection('processDiagrams', [])
   };
 }
 
