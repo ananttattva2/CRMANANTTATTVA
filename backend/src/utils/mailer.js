@@ -375,7 +375,14 @@ async function sendSmtpMail(recipients, subject, messageHtml, options = {}) {
   return { raw: info, summary: summarizeMailInfo(info) };
 }
 
+function isSundayInIndia(now = new Date()) {
+  return new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', weekday: 'short' }).format(now) === 'Sun';
+}
+
 async function sendMail(to, subject, html, options = {}) {
+  if (isSundayInIndia()) {
+    return { skipped: true, reason: 'SUNDAY_EMAIL_BLOCKED', raw: null, summary: { accepted: [], rejected: [], skipped: true, response: 'System email is disabled on Sunday (India time).' } };
+  }
   const recipients = normalizeRecipients(to);
   if (!recipients.length) throw new Error('Email recipient is required');
   const messageHtml = options.branded === false ? String(html || '') : buildBrandedEmail(html);
@@ -390,6 +397,7 @@ function resetGraphTokenCache() {
 }
 
 module.exports = {
+  isSundayInIndia,
   sendMail,
   getMailDebugConfig,
   summarizeMailInfo,

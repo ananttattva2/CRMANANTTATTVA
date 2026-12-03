@@ -65,16 +65,16 @@ export function groupEprCreditPoRowsByService(rows = [], services = []) {
   for (const row of rows) {
     const assignedServiceId = String(row.assignedServiceId || '');
     if (!servicesById.has(assignedServiceId)) {
-      return { error: 'Choose a valid EPR Credit service for every PO row.', groups: [] };
+      return { error: 'Choose a valid service for every PO row.', groups: [] };
     }
     if (rowsByServiceId.has(assignedServiceId)) {
-      return { error: 'Select each EPR Credit service only once.', groups: [] };
+      return { error: 'Select each service only once.', groups: [] };
     }
     rowsByServiceId.set(assignedServiceId, [row]);
   }
 
   if (services.some((service) => !rowsByServiceId.has(String(service.assignedServiceId || '')))) {
-    return { error: 'Add a PO entry for every selected EPR Credit service.', groups: [] };
+    return { error: 'Add a PO entry for every selected service.', groups: [] };
   }
 
   return {

@@ -8,7 +8,7 @@ const source = fs.readFileSync(path.resolve(__dirname, '../../frontend/src/pages
 test('lead closure uses a full-screen workspace and shows only the selected quotation service', () => {
   assert.match(source, /fixed inset-0 z-\[12000\] bg-slate-50/);
   assert.match(source, /selectLeadClosureQuotation\(relevantQuotations/);
-  assert.match(source, /selectedQuotationItems\.length \? selectedQuotationItems\.map\(quoteRow\)/);
+  assert.match(source, /selectedQuotationItems\.length \? selectedQuotationItems\.map\(\(item, itemIndex\) => quoteRow\(item, itemIndex\)\)/);
 });
 
 test('quotation and PO data share one table with combined and individual amount presentation', () => {

@@ -1,4 +1,6 @@
 const test = require('node:test');
+// Provider tests run on a weekday; Sunday suppression has separate coverage.
+test.beforeEach(t => t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 3, 6) }));
 const assert = require('node:assert/strict');
 const { buildBrandedEmail } = require('../src/utils/mailer');
 

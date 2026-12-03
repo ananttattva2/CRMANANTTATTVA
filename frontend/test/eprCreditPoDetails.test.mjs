@@ -68,5 +68,5 @@ test('service grouping requires every service exactly once', () => {
   assert.match(groupEprCreditPoRowsByService([
     { assignedServiceId: 'other-service' },
     { assignedServiceId: 'service-2' }
-  ], services).error, /valid EPR Credit service/i);
+  ], services).error, /valid service/i);
 });

@@ -97,7 +97,7 @@ jobs:
         run: node --test backend/test/postPoApprovalReminders.test.js
 
       - name: Test Legal SLA register and weekly reminders
-        run: node --test backend/test/legalSla.test.js backend/test/legalSlaBrowser.test.js backend/test/mailerBranding.test.js
+        run: node --test backend/test/legalSla.test.js backend/test/legalSlaBrowser.test.js backend/test/mailerBranding.test.js backend/test/sundayEmailPolicy.test.js backend/test/leadClosureQuotationScoping.test.js backend/test/leadClosureFullPageUi.test.js frontend/test/eprCreditPoDetails.test.mjs
 
       - name: Test Lead Closure Approval rendering
         run: node --test backend/test/pendingApprovalLeadClosureRender.test.js backend/test/pendingApprovalClosedPoClients.test.js backend/test/pendingQuotationReconciliation.test.js

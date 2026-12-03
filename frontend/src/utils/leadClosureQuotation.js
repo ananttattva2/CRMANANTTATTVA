@@ -144,3 +144,18 @@ export function buildManualClosurePoRow(row = {}, service = {}, clearAmount = fa
     quotationCreatedByEmail: ''
   };
 }
+
+
+/** Group closure rows only within the service family currently being closed. */
+export function closureServiceOptions(services = [], selected = {}) {
+  const target = serviceIdentity(selected);
+  if (!target.business || !target.category || !target.offering) {
+    return services.map((service, serviceIndex) => ({ service, serviceIndex }))
+      .filter(({ service }) => selected.assignedServiceId && service.assignedServiceId === selected.assignedServiceId);
+  }
+  return services.map((service, serviceIndex) => ({ service, serviceIndex })).filter(({ service }) => {
+    const candidate = serviceIdentity(service);
+    return candidate.business === target.business && candidate.category === target.category
+      && (target.business === 'eprcredit' || candidate.offering === target.offering);
+  });
+}

@@ -113,3 +113,18 @@ test('approval hydration preserves the saved quotation Basic Amount when the liv
   assert.equal(resolveQuotationBasicAmount('25000', 50000), 25000);
   assert.equal(resolveQuotationBasicAmount('', null), 0);
 });
+
+
+test('closure groups New Registration, Annual Return and Credit services independently', async () => {
+  const { closureServiceOptions } = await modulePromise;
+  const services = [
+    { ...producerService, assignedServiceId: 'reg-producer', servicesOffered: 'New Registration' },
+    { ...producerService, assignedServiceId: 'reg-importer', piboCategory: 'Importer', servicesOffered: 'New Registration' },
+    { ...producerService, assignedServiceId: 'annual' },
+    ...['Category 1 – Recycling', 'Category 2 – Recycling', 'Category 1 – EOL'].map((servicesOffered, index) => ({ ...producerService, assignedServiceId: `credit-${index}`, businessCategory: 'EPR Credit', servicesOffered }))
+  ];
+  assert.deepEqual(closureServiceOptions(services, services[0]).map(item => item.service.assignedServiceId), ['reg-producer', 'reg-importer']);
+  assert.deepEqual(closureServiceOptions(services, services[2]).map(item => item.service.assignedServiceId), ['annual']);
+  assert.deepEqual(closureServiceOptions(services, services[3]).map(item => item.service.assignedServiceId), ['credit-0', 'credit-1', 'credit-2']);
+  assert.deepEqual(closureServiceOptions(services, { assignedServiceId: 'annual' }).map(item => item.service.assignedServiceId), ['annual']);
+});
