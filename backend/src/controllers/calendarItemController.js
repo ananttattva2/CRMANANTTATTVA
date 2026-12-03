@@ -152,6 +152,23 @@ function mapItem(item) {
   };
 }
 
+function setPerformanceTimestamps(data, item, user) {
+  const assigneeKeys = row => calendarAssignment.assigneesOf(row)
+    .map(person => String(person.id || person.email || person.name).toLowerCase()).sort().join('|');
+  const next = assigneeKeys(data);
+  const previous = assigneeKeys(item || {});
+  delete data.assignedAt;
+  delete data.completedByUser;
+  if (next !== previous) data.assignedAt = next ? new Date() : null;
+  const completed = data.status.toLowerCase() === 'completed';
+  if (completed && String(item?.status || '').toLowerCase() !== 'completed') {
+    data.completedByUser = user._id;
+    data.completedAt = new Date().toISOString();
+  } else if (!completed && item?.completedByUser) {
+    data.completedByUser = null;
+  }
+}
+
 async function findItem(id) {
   const value = readItemId(id);
   if (!value) return null;
@@ -345,12 +362,14 @@ exports.createCalendarItem = async (req, res) => {
   let item = data.externalId ? await CalendarItem.findOne({ externalId: data.externalId }) : null;
   if (item) {
     if (!canAccessCalendarScope(item, await getVisibleUserScope(req.user))) return res.status(403).json({ error: 'You do not have access to this calendar item' });
+    setPerformanceTimestamps(data, item, req.user);
     Object.assign(item, data);
     await item.save();
     return res.json({ ok: true, item: mapItem(item) });
   }
 
   if (!data.externalId) data.externalId = `${data.type || 'todo'}-${Date.now()}`;
+  setPerformanceTimestamps(data, null, req.user);
   item = await CalendarItem.create(data);
   const syncedLead = await scheduleLinkedLeadFollowUp(item, req.user);
   res.status(201).json({ ok: true, item: mapItem(item), lead: syncedLead || undefined });
@@ -366,6 +385,7 @@ exports.updateCalendarItem = async (req, res) => {
   if (!calendarAssignment.validReminderTime(data.scheduledTime) && !(data.status === 'completed' && !item.scheduledTime && !data.scheduledTime)) return res.status(400).json({ error: 'Reminder Time is required. Select a valid time.' });
   const assignmentError = await resolveSelectedAssignees(data);
   if (assignmentError) return res.status(400).json({ error: assignmentError });
+  setPerformanceTimestamps(data, item, req.user);
   Object.assign(item, data);
   await item.save();
   const syncedLead = String(item.status || '').toLowerCase() === 'completed'

@@ -20,6 +20,17 @@ router.get('/legal', requireAuth, async (req, res) => {
   } catch (error) { res.status(500).json({ error: 'Unable to load Legal SLA records. Please retry.' }); }
 });
 router.get('/overall', requireAuth, cacheRead, controller.overall);
+router.get('/user-performance', requireAuth, async (req, res, next) => {
+  try {
+    const { loadUserPerformance } = require('../services/userPerformance');
+    const data = await loadUserPerformance(req.user, req.query.from, req.query.to);
+    res.set('Cache-Control', 'private, no-store');
+    res.json(data);
+  } catch (error) {
+    if (error.statusCode === 400) return res.status(400).json({ error: error.message });
+    return next(error);
+  }
+});
 router.get('/annual-return-operations', requireAuth, requireRoles(ADMIN_ROLES), (req, res, next) => {
   if (req.query.export === 'true') return next();
   return cacheRead(req, res, next);

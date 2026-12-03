@@ -1,6 +1,7 @@
 const { afterEach, test } = require('node:test');
 const assert = require('node:assert/strict');
 const Quotation = require('../src/models/Quotation');
+const QuotationEmailAttempt = require('../src/models/QuotationEmailAttempt');
 const Lead = require('../src/models/Lead');
 const mailer = require('../src/utils/mailer');
 const delivery = require('../src/services/quotationDelivery');
@@ -122,6 +123,7 @@ test('quotation email attachments accept images and PDFs and validate by file si
 
 test('approved quotation email includes the per kg and converted per MT EPR Credit table', async t => {
   let sent;
+  let archived;
   const imageBuffer = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3]);
   const quotation = {
     _id: '507f1f77bcf86cd799439012',
@@ -139,7 +141,15 @@ test('approved quotation email includes the per kg and converted per MT EPR Cred
   };
   t.mock.method(Lead, 'find', () => query([]));
   t.mock.method(Quotation, 'findOne', () => query(quotation));
-  t.mock.method(Quotation, 'updateOne', async () => {});
+  t.mock.method(Quotation, 'exists', async () => ({ _id: quotation._id }));
+  t.mock.method(QuotationEmailAttempt, 'create', async data => {
+    archived = { ...data, _id: 'attempt-1' };
+    return archived;
+  });
+  t.mock.method(QuotationEmailAttempt, 'updateOne', async ({ _id }, { $set }) => {
+    assert.equal(_id, archived._id);
+    Object.assign(archived, $set);
+  });
   t.mock.method(delivery, 'createApprovedQuotationPdf', async () => Buffer.from('%PDF-test'));
   t.mock.method(mailer, 'sendMail', async (...args) => { sent = args; });
 
@@ -152,6 +162,10 @@ test('approved quotation email includes the per kg and converted per MT EPR Cred
   }, res, error => { throw error; });
 
   assert.equal(res.code, 200);
+  assert.equal(archived.quotation, quotation._id);
+  assert.equal(archived.status, 'accepted');
+  assert.equal(archived.html, sent[2]);
+  assert.deepEqual(archived.pdf, sent[3].attachments[0].content);
   assert.match(sent[2], /EPR Credit Calculation/);
   assert.match(sent[2], /Services Offered/);
   assert.match(sent[2], /Rate\/kg/);

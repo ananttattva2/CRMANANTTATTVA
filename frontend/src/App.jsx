@@ -43,6 +43,7 @@ const ClientDailyMIS = lazy(() => import('./pages/ClientDailyMIS'))
 const Dummey = lazy(() => import('./pages/Dummey'))
 const Legal = lazy(() => import('./pages/Legal'))
 const OverallDashboard = lazy(() => import('./pages/OverallDashboard'))
+const UserPerformance = lazy(() => import('./pages/UserPerformance'))
 const AnnualReturnOperationsDashboard = lazy(() => import('./pages/AnnualReturnOperationsDashboard'))
 const PurchaseOrderDashboard = lazy(() => import('./pages/PurchaseOrderDashboard'))
 const PurchaseSalesDashboard = lazy(() => import('./pages/PurchaseSalesDashboard'))
@@ -152,6 +153,7 @@ function App(){
         <Route path="/dashboard/activity-logs" element={<ProtectedRoute allowedRoles={['admin', 'superadmin']}><ActivityLogs/></ProtectedRoute>} />
         <Route path="/legal" element={<ProtectedRoute><Legal/></ProtectedRoute>} />
         <Route path="/overall-dashboard" element={<ProtectedRoute><OverallDashboard/></ProtectedRoute>} />
+        <Route path="/user-performance" element={<ProtectedRoute><UserPerformance /></ProtectedRoute>} />
         <Route path="/summary-dashboard" element={<ProtectedRoute allowedRoles={['admin', 'superadmin']}><LeadPipeline/></ProtectedRoute>} />
         <Route path="/summary-dashboard/operations" element={<ProtectedRoute allowedRoles={['admin', 'superadmin']}><AnnualReturnOperationsDashboard/></ProtectedRoute>} />
         <Route path="/po-dashboard" element={<ProtectedRoute><PurchaseOrderDashboard/></ProtectedRoute>} />
