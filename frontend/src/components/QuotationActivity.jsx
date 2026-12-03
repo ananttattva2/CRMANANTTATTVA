@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import api from '../services/api';
 
 const buttonClass = 'rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-teal-800 disabled:opacity-50';

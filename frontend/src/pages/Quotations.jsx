@@ -898,6 +898,7 @@ export default function Quotations() {
   const [listMode, setListMode] = useState('company');
   const [menuId, setMenuId] = useState('');
   const [previewQuotation, setPreviewQuotation] = useState(null);
+  const [previewInitialTab, setPreviewInitialTab] = useState('Document');
   const [detailQuotation, setDetailQuotation] = useState(null);
   const [successModal, setSuccessModal] = useState(null);
   const [managementApproval, setManagementApproval] = useState(null);
@@ -1364,9 +1365,10 @@ export default function Quotations() {
     if (location.search) navigate('/sales/quotations', { replace: true });
   }
 
-  async function showQuotationDetail(row) {
+  async function showQuotationDetail(row, initialTab = 'Document') {
     try { row = await loadFullQuotation(row, id => api.get(API_ENDPOINTS.quotations.detail(id))); }
     catch (err) { setError(err?.response?.data?.error || err.message || 'Unable to load quotation details.'); return; }
+    setPreviewInitialTab(initialTab);
     setPreviewQuotation(normalizeQuotationSnapshot(row));
     setMenuId('');
   }
@@ -2412,7 +2414,8 @@ export default function Quotations() {
           </div>
         )}
         {previewQuotation && <QuotationPreviewDrawer
-          key={previewQuotation._id}
+          key={`${previewQuotation._id}:${previewInitialTab}`}
+          initialTab={previewInitialTab}
           quotation={previewQuotation}
           currentUser={currentUser}
           onClose={() => setPreviewQuotation(null)}
@@ -3255,12 +3258,12 @@ function HistoryRow({ tone, title, by, date, status }) {
   );
 }
 
-function QuotationPreviewDrawer({ quotation, currentUser, onClose, onBackToPendingApproval, onApprove, onReject, onQuotationChange }) {
+function QuotationPreviewDrawer({ quotation, currentUser, onClose, onBackToPendingApproval, onApprove, onReject, onQuotationChange, initialTab }) {
   const isAdminUser = hasAnyRole(currentUser, adminRoles);
   const canEmailPdf = ['admin_approved', 'approved'].includes(String(quotation.status).toLowerCase());
   const canDownloadPdf = isAdminUser;
   const [emailOpen, setEmailOpen] = useState(false);
-  const [tab, setTab] = useState('Document');
+  const [tab, setTab] = useState(initialTab);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [downloadError, setDownloadError] = useState('');
   const printHtml = useMemo(() => buildQuotationPrintHtml(quotation), [quotation]);

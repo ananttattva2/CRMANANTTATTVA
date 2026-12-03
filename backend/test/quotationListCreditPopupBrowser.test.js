@@ -43,6 +43,7 @@ test('Quotations supports credit requests, service status tabs, and an in-dashbo
    });
  });
  if(url==='/quotations')return {data:{quotations:window.dashboardMode?[quote,closedQuote,otherQuote,unlinkedQuote,...extraQuotes]:[quote]}};
+ if(url==='/quotations/'+quote._id+'/email-history')return {data:{history:[{_id:'email-1',subject:'Archived quotation email',status:'accepted',to:'client@example.test'}]}};
  if(url==='/quotations/'+quote._id){window.detailsCalls=(window.detailsCalls||0)+1;return new Promise((resolve,reject)=>{window.resolveCreditDetails=()=>resolve({data:{quotation:{...quote,_listOnly:false}}});window.rejectCreditDetails=()=>reject(new Error('offline'));});}
  return {data:{}};
  },post:async(url,body)=>{window.creditSubmission={url,body};return {data:{}}}};
@@ -75,6 +76,13 @@ test('Quotations supports credit requests, service status tabs, and an in-dashbo
    assert.ok(!text.includes(excluded));
    assert.equal(serviceStatus, status);
  }
+ const headings = await page.$$eval('table table thead th', cells => cells.map(cell => cell.textContent));
+ assert.equal(headings[headings.indexOf('Service Status') + 1], 'Email History');
+ await page.click('table table tbody td:nth-child(7) button');
+ await page.waitForFunction(() => window.detailsCalls === 3);
+ await page.evaluate(() => window.resolveCreditDetails());
+ await page.waitForFunction(() => document.querySelector('[aria-label="Email History"]')?.textContent.includes('Archived quotation email'));
+ await page.click('aside button[title="Close"]');
  await page.click('#fixture-dashboard');
  await page.waitForFunction(() => document.querySelector('.sales-priority-open-row button:last-child strong')?.textContent === '7');
  const report = await page.$eval('.sales-lead-report', table => ({
@@ -134,7 +142,7 @@ test('Quotations supports credit requests, service status tabs, and an in-dashbo
  await page.waitForFunction(selector => document.querySelector(selector)?.textContent.includes('Open service'), {}, popup);
  assert.doesNotMatch(await page.$eval(popup, el => el.textContent), /Closed service A/);
  await page.locator(`${popup} li button`).click();
- await page.waitForFunction(() => window.detailsCalls === 3);
+ await page.waitForFunction(() => window.detailsCalls === 4);
  await page.evaluate(() => window.resolveCreditDetails());
  await page.waitForSelector(`${popup} iframe[title="Full quotation document"]`);
  assert.equal(await page.$eval('#dashboard-open-quotations-title', el => el.textContent), 'AT/26-27/526');
