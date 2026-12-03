@@ -94,3 +94,31 @@ test('Sales EML and Outlook MSG proofs use the same decoded mail viewer as Purch
   assert.match(panel, /data\.salesData/);
   assert.match(checklist, /onPreview=\{onPreview\}/);
 });
+
+
+const { normalizePurchaseRows } = require('../src/services/purchaseDataService');
+const importerSales = {
+ 'Financial Year':'2025-26','Registration Type':'UnRegistered','Entity Name':'Buyer Company','Entity Type':'Brand Owner',
+ 'Category of Plastic':'Cat-II','Plastic Material Type':'LDPE','Total Plastic Quantity (Tons)':'0.016',
+ 'Seller GSTIN':'27AAAFP0226M1ZP','Buyer GSTIN':'27ABCDE1234F1Z5','Prinipal Amount (₹)':'₹ 18,250.50',
+ 'GST E-Invoice/Invoice Number':'INV-1','Sales Date (dd/mm/yyy)':'01/04/2025'
+};
+test('Importer domestic and export sales map principal amount and buyer details',()=>{
+ for(const label of ['Prinipal Amount (₹)','Principal Amount (₹)','Principal Amount (INR)']) {
+  const { 'Prinipal Amount (₹)':amount,...row }=importerSales;
+  const parsed=normalizePurchaseRows([{...row,[label]:amount}],'base','2025-26',1,{salesPortal:true});
+  assert.equal(parsed.totalGst,18250.5);assert.equal(parsed.totalQuantity,.016);
+  assert.equal(parsed.acceptedRows[0].gstin,'27ABCDE1234F1Z5');assert.equal(parsed.acceptedRows[0].invoiceNumber,'INV-1');assert.equal(parsed.acceptedRows[0].invoiceDate,'2025-04-01');
+ }
+});
+test('Sales portal composite GST header maps to its numeric amount and buyer GST',()=>{
+ const row={'Financial Year':'2025-26','Register Type':'UnRegistered','Name of the Entity':'Buyer Company','Entity Type':'Brand Owner','Category Of plastic':'Cat-II','Plastic Material Type':'LDPE','Total Plastic Qty (Tons)':'.016','GST Paid/ Total GST Paid':'18,250.50','Seller GST No.':'27AAAFP0226M1ZP','Buyer GST No.':'27ABCDE1234F1Z5','GST einvoice Number':'INV-1','Date':'01/04/2025'};
+ const result=normalizePurchaseRows([row],'portal','2025-26',1,{salesPortal:true});
+ assert.equal(result.totalGst,18250.5);assert.equal(result.acceptedRows[0].gstin,'27ABCDE1234F1Z5');assert.equal(result.acceptedRows[0].portalReferenceNumber,'INV-1');
+});
+test('Sales invoice value wins over principal and legacy GST columns; Purchase mapping stays unchanged',()=>{
+ const row={...importerSales,'Total Invoice Value':20000,'GST Paid':500};
+ assert.equal(normalizePurchaseRows([row],'base','2025-26',1,{salesPortal:true}).totalGst,20000);
+ const {'Total Invoice Value':unused,'GST Paid':legacy,...onlyPrincipal}=row;
+ assert.throws(()=>normalizePurchaseRows([onlyPrincipal],'base','2025-26'),/Total Invoice Value/);
+});

@@ -130,6 +130,22 @@ function normalizePurchaseRows(rawRows = [], source = 'base', selectedYear = '',
     const error = new Error('The selected file has no usable purchase rows.'); error.code = 'EMPTY_FILE'; throw error;
   }
   const headerMap = buildHeaderMap(usableRows[0], source);
+  if (salesPortal) {
+    const keys = Object.keys(usableRows[0]);
+    const mapSalesField = (field, aliases) => {
+      const alias = aliases.find(value => keys.some(header => normalizeHeader(header) === value));
+      if (alias) headerMap[field] = keys.find(header => normalizeHeader(header) === alias);
+    };
+    // Importer templates call invoice value "Prinipal Amount"; portal exports
+    // call it "GST Paid/ Total GST Paid". Prefer an explicit invoice value.
+    mapSalesField('gstPaid', ['totalinvoicevalue', 'invoicevalue', 'principalamount', 'prinipalamount', 'principalamountinr', 'prinipalamountinr', 'gstpaidtotalgstpaid', 'totalgstpaid', 'gstpaid', 'gstamount', 'totalgst']);
+    // A sales entity is the buyer, rather than the uploading seller.
+    mapSalesField('gstin', ['buyergstin', 'buyergstno', 'buyergst', 'buyergstnumber', 'gstin']);
+    mapSalesField('invoiceNumber', ['invoicenumbergsteinvoicenumber', 'gsteinvoiceinvoicenumber', 'gsteinvoicenumber', 'invoicenumber', 'invoiceno']);
+    mapSalesField(source === 'base' ? 'invoiceDate' : 'uploadDate', ['invoicedate', 'uploaddate', 'dateyyyymmdd', 'date', 'salesdateddmmyyy', 'salesdateddmmyyyy', 'salesdate']);
+    mapSalesField('state', ['state', 'stateut', 'statecountry']);
+    if (source === 'portal' && !headerMap.portalReferenceNumber) headerMap.portalReferenceNumber = headerMap.invoiceNumber;
+  }
   if (source === 'portal' && salesPortal) {
     const exactHeader = Object.keys(usableRows[0]).find(header => normalizeHeader(header) === 'totalplasticqtytons');
     headerMap.portalQuantity = exactHeader;
@@ -157,7 +173,8 @@ const missingHeaders = required.filter((field) => !headerMap[field]);
     const plasticCategory = normalizeCategory(read('plasticCategory'));
     const materialType = text(read('materialType'));
     const quantity = parseNumber(read(quantityField));
-    const gstValue = read('gstPaid');
+    const rawGstValue = read('gstPaid');
+    const gstValue = salesPortal && typeof rawGstValue === 'string' ? rawGstValue.replace(/^(?:₹|INR|Rs\.?)\s*/i, '') : rawGstValue;
     const gstPaid = gstValue === '' || gstValue === null || gstValue === undefined ? 0 : parseNumber(gstValue);
     const rawDate = source === 'base' ? read('invoiceDate') : read('uploadDate');
     const parsedDate = parseDate(rawDate);
