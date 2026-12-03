@@ -4,6 +4,12 @@ const Client = require('../models/Client');
 const SalesData = require('../models/SalesData');
 const SalesImportRow = require('../models/SalesImportRow');
 const { PURCHASE_CHECKLIST_PARTICULARS, excelUploadComplete, defaultChecklist, normalizePurchaseRows, reconcilePurchaseRows, purchaseReadiness, calculatePurchaseStatus, checksum } = require('../services/purchaseDataService');
+const { resolveClientMasterData } = require('../services/clientMasterResolver');
+function salesGstApplicable(client) {
+  const data = resolveClientMasterData(client);
+  const category = data.basic?.subApplicantType || data.basic?.piboCategory || data.basic?.applicantType || data.selectedLeadSnapshot?.subApplicantType || data.selectedLeadSnapshot?.piboCategory || data.selectedLeadSnapshot?.applicantType;
+  return !/^importer\b/i.test(String(category || '').trim());
+}
 const { salesConsentComparison } = require('../services/salesConsentComparison');
 const { notifySalesWorkflow } = require('../services/salesDataNotifications');
 const { getUserRoles, userHasAnyRole } = require('../utils/userRoles');
@@ -62,7 +68,7 @@ function calculatedStatus(sales = {}) {
 
 function payload(sales, user, client) {
   const object = sales.toObject ? sales.toObject() : sales;
-  return { ...object, consentComparison: salesConsentComparison(client, object.portalUpload), checklist: defaultChecklist(object.checklist), readiness: readiness(object), calculatedStatus: calculatedStatus(object), permissions: { canEdit: canEdit(user), canManagerReview: isAdmin(user) || isManager(user), canComplianceReview: isAdmin(user) || isCompliance(user) } };
+  return { ...object, gstApplicable: salesGstApplicable(client), consentComparison: salesConsentComparison(client, object.portalUpload), checklist: defaultChecklist(object.checklist), readiness: readiness(object), calculatedStatus: calculatedStatus(object), permissions: { canEdit: canEdit(user), canManagerReview: isAdmin(user) || isManager(user), canComplianceReview: isAdmin(user) || isCompliance(user) } };
 }
 
 async function rowsFor(sales, source) {
@@ -70,9 +76,9 @@ async function rowsFor(sales, source) {
   return upload?.uploadId ? SalesImportRow.find({ uploadId: upload.uploadId }).lean() : [];
 }
 
-async function refreshReconciliation(sales) {
+async function refreshReconciliation(sales, client) {
   const [baseRows, portalRows] = await Promise.all([rowsFor(sales, 'base'), rowsFor(sales, 'portal')]);
-  sales.reconciliation = reconcilePurchaseRows(baseRows, portalRows);
+  sales.reconciliation = reconcilePurchaseRows(baseRows, portalRows, 0.001, { gstApplicable: salesGstApplicable(client) });
   sales.calculatedStatus = calculatedStatus(sales);
   sales.markModified('reconciliation');
 }
@@ -109,7 +115,7 @@ exports.getSalesData = async (req, res) => {
     const financialYear = String(req.query.financialYear || '').trim();
     if (!validYear(financialYear)) return res.status(400).json({ error: 'financialYear must use YYYY-YY.' });
     const client = await findClient(req.params.id, req.user); if (!client) return res.status(404).json({ error: 'Client not found or not accessible' });
-    const sales = await getOrCreate(client, financialYear, req.user); sales.calculatedStatus = calculatedStatus(sales); await sales.save();
+    const sales = await getOrCreate(client, financialYear, req.user); if (!salesGstApplicable(client)) await refreshReconciliation(sales, client); sales.calculatedStatus = calculatedStatus(sales); await sales.save();
     res.json({ ok: true, salesData: payload(sales, req.user, client) });
   } catch (error) { console.error('Sales Data load failed', error); res.status(500).json({ error: 'Unable to load Sales Data.' }); }
 };
@@ -169,11 +175,11 @@ exports.importSalesRows = async (req, res) => {
     const file = cleanFile(req.body.file); if (!file) return res.status(400).json({ error: 'A securely uploaded Excel file is required.' });
     const rows = Array.isArray(req.body.rows) ? req.body.rows : [];
     if (rows.length > 10000) return res.status(413).json({ error: 'A maximum of 10,000 rows is supported per import.' });
+    const client = await findClient(req.params.id, req.user); if (!client) return res.status(404).json({ error: 'Client not found or not accessible' });
     let parsed;
-    try { parsed = normalizePurchaseRows(rows, source, financialYear, req.body.headerRowNumber, { salesPortal: true }); }
+    try { parsed = normalizePurchaseRows(rows, source, financialYear, req.body.headerRowNumber, { salesPortal: true, gstApplicable: salesGstApplicable(client) }); }
     catch (error) { return res.status(422).json({ error: String(error.message || '').replace(/purchase/gi, 'sales'), code: error.code, missingHeaders: error.missingHeaders || [] }); }
     if (!parsed.acceptedRows.length) return res.status(422).json({ error: 'No valid rows could be imported. Correct the listed row errors and try again.', upload: parsed, previewRows: [], validationErrors: parsed.validationErrors });
-    const client = await findClient(req.params.id, req.user); if (!client) return res.status(404).json({ error: 'Client not found or not accessible' });
     const sales = await getOrCreate(client, financialYear, req.user); const field = source === 'base' ? 'baseUpload' : 'portalUpload'; const previous = sales[field];
     const fileChecksum = checksum({ name: file.name, size: file.size, rows });
     const uploadId = new mongoose.Types.ObjectId();
@@ -182,7 +188,7 @@ exports.importSalesRows = async (req, res) => {
     sales[field] = { uploadId, source, ...file, checksum: fileChecksum, sheetName: String(req.body.sheetName || '').trim(), headerRowNumber: Number(req.body.headerRowNumber) || 1, totalRows: parsed.totalRows, importedRowCount: docs.length, validRowCount: parsed.validRowCount, warningRowCount: parsed.warningRowCount, invalidRowCount: parsed.invalidRowCount, duplicateRowCount: parsed.duplicateRowCount, totalQuantity: parsed.totalQuantity, totalGst: parsed.totalGst, validationErrors: parsed.validationErrors, importStatus: 'Imported', uploadedAt: new Date(), uploadedBy: req.user._id, uploadedByName: req.user.name || req.user.email || 'CRM User' };
     sales.dataVersion = (sales.dataVersion || 0) + 1; resetApprovals(sales); sales.updatedBy = req.user._id;
     sales.reviewHistory.push(historyItem('User', previous ? 'Revised' : 'Uploaded', req.user, `${source === 'base' ? 'Sales Base Data' : 'Sales Portal Data'} ${previous ? 'replaced' : 'uploaded'}.`));
-    await refreshReconciliation(sales); sales.markModified(field); sales.markModified('reviewHistory'); await sales.save(); importCommitted = true;
+    await refreshReconciliation(sales, client); sales.markModified(field); sales.markModified('reviewHistory'); await sales.save(); importCommitted = true;
     if (previous?.uploadId) await SalesImportRow.deleteMany({ uploadId: previous.uploadId });
     if (source === 'portal') {
       const comparison = salesConsentComparison(client, sales.portalUpload);
@@ -220,7 +226,7 @@ exports.removeSalesImport = async (req, res) => {
     const financialYear = String(req.query.financialYear || '').trim(); if (!validYear(financialYear)) return res.status(400).json({ error: 'financialYear must use YYYY-YY.' });
     const client = await findClient(req.params.id, req.user); if (!client) return res.status(404).json({ error: 'Client not found or not accessible' });
     const sales = await getOrCreate(client, financialYear, req.user); const previous = sales[field]; sales[field] = null; sales.dataVersion = (sales.dataVersion || 0) + 1; resetApprovals(sales);
-    sales.reviewHistory.push(historyItem('User', 'Revised', req.user, `${source === 'base' ? 'Sales Base Data' : 'Sales Portal Data'} removed.`)); await refreshReconciliation(sales); sales.markModified(field); sales.markModified('reviewHistory'); await sales.save();
+    sales.reviewHistory.push(historyItem('User', 'Revised', req.user, `${source === 'base' ? 'Sales Base Data' : 'Sales Portal Data'} removed.`)); await refreshReconciliation(sales, client); sales.markModified(field); sales.markModified('reviewHistory'); await sales.save();
     if (previous?.uploadId) await SalesImportRow.deleteMany({ uploadId: previous.uploadId });
     if (source === 'portal') {
       const comparison = salesConsentComparison(client, sales.portalUpload);
@@ -253,7 +259,7 @@ exports.getReconciliation = async (req, res) => {
   try {
     if (!validYear(req.query.financialYear)) return res.status(400).json({ error: 'financialYear must use YYYY-YY.' });
     const client = await findClient(req.params.id, req.user); if (!client) return res.status(404).json({ error: 'Client not found or not accessible' }); const sales = await getOrCreate(client, String(req.query.financialYear).trim(), req.user);
-    await refreshReconciliation(sales); await sales.save(); res.json({ ok: true, reconciliation: sales.reconciliation, readiness: readiness(sales), calculatedStatus: calculatedStatus(sales) });
+    await refreshReconciliation(sales, client); await sales.save(); res.json({ ok: true, reconciliation: sales.reconciliation, readiness: readiness(sales), calculatedStatus: calculatedStatus(sales) });
   } catch (error) { console.error('Sales reconciliation failed', error); res.status(500).json({ error: 'Unable to calculate Sales reconciliation.' }); }
 };
 

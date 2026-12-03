@@ -122,3 +122,23 @@ test('Sales invoice value wins over principal and legacy GST columns; Purchase m
  const {'Total Invoice Value':unused,'GST Paid':legacy,...onlyPrincipal}=row;
  assert.throws(()=>normalizePurchaseRows([onlyPrincipal],'base','2025-26'),/Total Invoice Value/);
 });
+
+test('Importer Sales accepts missing or invalid amount columns and reconciles quantities only', () => {
+ const { reconcilePurchaseRows } = require('../src/services/purchaseDataService');
+ const { 'Prinipal Amount (₹)': unused, ...row } = importerSales;
+ const options = { salesPortal: true, gstApplicable: false };
+ const base = normalizePurchaseRows([row], 'base', '2025-26', 1, options);
+ const portal = normalizePurchaseRows([{ ...row, 'Total Plastic Qty (Tons)': '.016', 'GST Paid': 'not applicable' }], 'portal', '2025-26', 1, options);
+ assert.equal(base.totalGst, 0);
+ assert.equal(portal.invalidRowCount, 0);
+ assert.equal(base.acceptedRows[0].gstin, row['Buyer GSTIN']);
+ const legacyBase = base.acceptedRows.map(item => ({ ...item, gstPaid: 1000 }));
+ const summary = reconcilePurchaseRows(legacyBase, portal.acceptedRows, .001, { gstApplicable: false });
+ assert.equal(summary.totals.result, 'Matched');
+ assert.equal(summary.totals.baseGst, 0);
+ assert.equal(summary.issues.length, 0);
+ assert.equal(reconcilePurchaseRows(legacyBase, portal.acceptedRows).totals.result, 'GST Mismatch');
+ const changed = portal.acceptedRows.map(item => ({ ...item, quantity: 1 }));
+ assert.notEqual(reconcilePurchaseRows(legacyBase, changed, .001, { gstApplicable: false }).totals.result, 'Matched');
+ assert.throws(() => normalizePurchaseRows([row], 'base', '2025-26', 1, { salesPortal: true }), /Total Invoice Value/);
+});

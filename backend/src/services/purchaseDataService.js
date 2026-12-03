@@ -124,7 +124,7 @@ function duplicateKey(row, source) {
   ].join('|');
 }
 
-function normalizePurchaseRows(rawRows = [], source = 'base', selectedYear = '', headerRowNumber = 1, { salesPortal = false } = {}) {
+function normalizePurchaseRows(rawRows = [], source = 'base', selectedYear = '', headerRowNumber = 1, { salesPortal = false, gstApplicable = true } = {}) {
   const usableRows = (Array.isArray(rawRows) ? rawRows : []).filter((row) => row && typeof row === 'object' && Object.values(row).some((value) => text(value)));
   if (!usableRows.length) {
     const error = new Error('The selected file has no usable purchase rows.'); error.code = 'EMPTY_FILE'; throw error;
@@ -151,7 +151,7 @@ function normalizePurchaseRows(rawRows = [], source = 'base', selectedYear = '',
     headerMap.portalQuantity = exactHeader;
   }
   const quantityField = source === 'base' ? 'baseQuantity' : 'portalQuantity';
-  const required = ['financialYear', 'entityName', 'registrationType', 'plasticCategory', 'materialType', quantityField, 'gstPaid'];
+  const required = ['financialYear', 'entityName', 'registrationType', 'plasticCategory', 'materialType', quantityField, ...(gstApplicable ? ['gstPaid'] : [])];
 const missingHeaders = required.filter((field) => !headerMap[field]);
   if (missingHeaders.length) {
     const labels = { financialYear: 'Financial Year', entityName: 'Name of Entity', registrationType: 'Registration Type', plasticCategory: 'Category of Plastic', materialType: 'Plastic Material Type', baseQuantity: 'Qty. of Plastic (MT)', portalQuantity: salesPortal ? 'Total Plastic Qty (Tons)' : 'Total Plastic Quantity', gstPaid: 'Total Invoice Value' };
@@ -173,7 +173,7 @@ const missingHeaders = required.filter((field) => !headerMap[field]);
     const plasticCategory = normalizeCategory(read('plasticCategory'));
     const materialType = text(read('materialType'));
     const quantity = parseNumber(read(quantityField));
-    const rawGstValue = read('gstPaid');
+    const rawGstValue = gstApplicable ? read('gstPaid') : '';
     const gstValue = salesPortal && typeof rawGstValue === 'string' ? rawGstValue.replace(/^(?:₹|INR|Rs\.?)\s*/i, '') : rawGstValue;
     const gstPaid = gstValue === '' || gstValue === null || gstValue === undefined ? 0 : parseNumber(gstValue);
     const rawDate = source === 'base' ? read('invoiceDate') : read('uploadDate');
@@ -261,7 +261,11 @@ function finishMetric(value, tolerance = 0.001) {
   return value;
 }
 
-function reconcilePurchaseRows(baseRows = [], portalRows = [], tolerance = 0.001) {
+function reconcilePurchaseRows(baseRows = [], portalRows = [], tolerance = 0.001, { gstApplicable = true } = {}) {
+  if (!gstApplicable) {
+    baseRows = baseRows.map(row => ({ ...row, gstPaid: 0 }));
+    portalRows = portalRows.map(row => ({ ...row, gstPaid: 0 }));
+  }
   const rows = [...baseRows, ...portalRows];
   const categorySummary = Object.fromEntries(CATEGORIES.map((category) => [category, { Registered: metric(), Unregistered: metric(), materials: {} }]));
   const entities = { Registered: new Map(), Unregistered: new Map() };
@@ -298,7 +302,7 @@ function reconcilePurchaseRows(baseRows = [], portalRows = [], tolerance = 0.001
   });
   const totals = finishMetric(rows.reduce((total, row) => { addRow(total, row); return total; }, metric()), tolerance);
   return {
-    tolerance, totals, categorySummary, entitySummary, issues,
+    gstApplicable, tolerance, totals, categorySummary, entitySummary, issues,
     blockingIssueCount: issues.filter((issue) => issue.severity === 'blocking').length,
     warningIssueCount: issues.filter((issue) => issue.severity === 'warning').length,
     matchingEntities: [...entitySummary.Registered, ...entitySummary.Unregistered].filter((item) => item.result === 'Matched').length,
