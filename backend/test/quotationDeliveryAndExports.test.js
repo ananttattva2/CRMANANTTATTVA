@@ -1,8 +1,11 @@
-const { test, afterEach } = require('node:test');
+const { test, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const User = require('../src/models/User');
 const Lead = require('../src/models/Lead');
 const Quotation = require('../src/models/Quotation');
+const QuotationEmailAttempt = require('../src/models/QuotationEmailAttempt');
+const ProformaInvoice = require('../src/models/ProformaInvoice');
+const PendingApproval = require('../src/models/PendingApproval');
 const DataExport = require('../src/models/DataExport');
 const Notification = require('../src/models/Notification');
 const mailer = require('../src/utils/mailer');
@@ -13,6 +16,19 @@ const query = value => ({ select() { return this; }, populate() { return this; }
 const actor = { _id: '507f1f77bcf86cd799439011', name: 'Test User', email: 'user@example.test', role: 'operation' };
 const quote = { _id: '507f1f77bcf86cd799439012', quotationNumber: 'AT-TEST-01', status: 'admin_approved', createdAt: new Date(), leadDetails: { companyName: 'Test Client' }, items: [{ serviceCategory: 'EPR', servicesOffered: 'Annual Return', unit: 1, basicAmount: 2000 }], subtotal: 2000, grandTotal: 2000, terms: ['Payment before work starts'], scopeOfWork: ['Prepare and file annual return'] };
 function response() { return { code: 200, status(value) { this.code = value; return this; }, json(value) { this.body = value; return this; }, set() { return this; }, type() { return this; }, attachment(value) { this.filename = value; return this; }, send(value) { this.body = value; return this; } }; }
+let attempts;
+beforeEach(t => {
+  attempts = [];
+  t.mock.method(Quotation, 'exists', async () => ({ _id: quote._id }));
+  t.mock.method(QuotationEmailAttempt, 'create', async data => {
+    const entry = { ...data, _id: String(attempts.length + 1) };
+    attempts.push(entry);
+    return entry;
+  });
+  t.mock.method(QuotationEmailAttempt, 'updateOne', async ({ _id }, { $set }) => {
+    Object.assign(attempts.find(entry => entry._id === _id), $set);
+  });
+});
 afterEach(() => require('node:test').mock.restoreAll());
 
 test('only current approval enables delivery; revisions cannot reuse historical approval', () => {
@@ -27,10 +43,10 @@ test('PDF permissions reject staff and accept both primary and secondary admin r
 });
 
 test('approved client email uses server PDF, entered recipient, escaped message and inline company signature', async t => {
-  let message, history;
+  let message;
   t.mock.method(Lead, 'find', () => query([]));
   t.mock.method(Quotation, 'findOne', filter => { assert.ok(filter.$and, 'staff access scope is applied'); return query(quote); });
-  t.mock.method(Quotation, 'updateOne', async (_filter, update) => { history = update.$push.emailHistory; });
+  t.mock.method(delivery, 'createApprovedQuotationPdf', async () => Buffer.from('%PDF-test'));
   t.mock.method(mailer, 'sendMail', async (...args) => { message = args; });
   const res = response();
   await controller.emailQuotation({ user: actor, params: { id: quote._id }, body: { email: 'Client@example.test', cc: 'Finance@example.test; manager@example.test, finance@example.test, client@example.test', subject: 'Your quotation', body: 'Hello <script>alert(1)</script>\nPlease review.' } }, res, error => { throw error; });
@@ -41,9 +57,12 @@ test('approved client email uses server PDF, entered recipient, escaped message 
   assert.equal(message[3].attachments[0].filename, 'Test Client.pdf');
   assert.equal(message[3].attachments[0].content.subarray(0, 5).toString(), '%PDF-');
   assert.equal(message[3].attachments[1].contentDisposition, 'inline');
-  assert.equal(history.to, 'client@example.test');
+  assert.equal(attempts[0].to, 'client@example.test');
+  assert.equal(attempts[0].status, 'accepted');
+  assert.equal(attempts[0].revision, 1);
+  assert.deepEqual(attempts[0].pdf, message[3].attachments[0].content);
   assert.deepEqual(message[3].cc, ['finance@example.test', 'manager@example.test', 'user@example.test']);
-  assert.deepEqual(history.cc, message[3].cc);
+  assert.deepEqual(attempts[0].cc, message[3].cc);
 });
 
 test('invalid or excessive CC recipients are rejected before sending', async t => {
@@ -131,10 +150,66 @@ test('email provider failure is returned without recording a successful send', a
   t.mock.method(Lead, 'find', () => query([]));
   t.mock.method(Quotation, 'findOne', () => query(quote));
   t.mock.method(mailer, 'sendMail', async () => { throw new Error('provider unavailable'); });
-  t.mock.method(Quotation, 'updateOne', async () => assert.fail('success logged'));
+  t.mock.method(delivery, 'createApprovedQuotationPdf', async () => Buffer.from('%PDF-test'));
   let caught;
   await controller.emailQuotation({ user: actor, params: { id: quote._id }, body: { email: 'client@example.test', subject: 'Quote', body: 'Review' } }, response(), error => { caught = error; });
   assert.match(caught.message, /provider unavailable/);
+  assert.equal(attempts[0].status, 'failed');
+  assert.ok(attempts[0].error);
+});
+
+test('service cancellation previews the new total and preserves the sent revision under the same quotation number', async t => {
+  const saved = { ...quote, status: 'approved', updatedAt: new Date(), items: [
+    ...quote.items, { servicesOffered: 'Registration', unit: '2', basicAmount: 500 }
+  ], grandTotal: 3000 };
+  t.mock.method(Quotation, 'findOne', () => query(saved));
+  t.mock.method(ProformaInvoice, 'exists', async () => null);
+  t.mock.method(PendingApproval, 'exists', async () => null);
+  t.mock.method(Lead, 'exists', async () => null);
+  t.mock.method(PendingApproval, 'findOneAndUpdate', async () => ({ _id: 'approval-1' }));
+  t.mock.method(User, 'find', () => query([]));
+  t.mock.method(Notification, 'create', async () => ({ _id: 'notice-1', save: async () => {} }));
+  let update;
+  t.mock.method(Quotation, 'findOneAndUpdate', (filter, value) => {
+    assert.ok(filter.$and.some(part => part.updatedAt === saved.updatedAt));
+    update = value;
+    return query({ ...saved, ...value.$set });
+  });
+  const request = { user: { ...actor, role: 'admin' }, params: { id: saved._id }, body: {
+    index: 1, version: saved.updatedAt.toISOString(), preview: true
+  } };
+  const preview = response();
+  await controller.cancelQuotationService(request, preview, assert.ifError);
+  assert.equal(preview.body.total, 2000);
+  assert.equal(update, undefined);
+  request.body = { ...request.body, preview: false, requiresReview: false, reason: 'Customer declined Registration' };
+  const result = response();
+  await controller.cancelQuotationService(request, result, assert.ifError);
+  assert.equal(result.body.quotation.quotationNumber, saved.quotationNumber);
+  assert.equal(update.$set.status, 'submitted');
+  assert.deepEqual(update.$set.items, quote.items);
+  assert.equal(update.$push.revisionHistory.changes[0].before.length, 2);
+  assert.equal(update.$push.serviceCancellationHistory.reason, request.body.reason);
+});
+
+test('a billing-linked cancellation saves a Finance review request without editing the quotation', async t => {
+  const saved = { ...quote, updatedAt: new Date(), items: [...quote.items, { servicesOffered: 'Registration' }] };
+  t.mock.method(Quotation, 'findOne', () => query(saved));
+  t.mock.method(ProformaInvoice, 'exists', async () => ({ _id: 'invoice-1' }));
+  t.mock.method(PendingApproval, 'exists', async () => null);
+  t.mock.method(Lead, 'exists', async () => null);
+  t.mock.method(Quotation, 'findOneAndUpdate', (_filter, update) => {
+    assert.equal(update.$set, undefined);
+    assert.equal(update.$push.serviceCancellationHistory.status, 'review_requested');
+    return query(saved);
+  });
+  t.mock.method(Notification, 'create', async update => assert.ok(update.visibleToRoles.includes('finance')));
+  const result = response();
+  await controller.cancelQuotationService({
+    user: { ...actor, role: 'admin' }, params: { id: saved._id },
+    body: { index: 1, version: saved.updatedAt.toISOString(), requiresReview: true, reason: 'Customer request' }
+  }, result, assert.ifError);
+  assert.equal(result.body.requiresReview, true);
 });
 
 test('export needs a reason, records IST timestamp and emails all active administrator recipients', async t => {

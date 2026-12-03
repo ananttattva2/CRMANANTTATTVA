@@ -54,6 +54,7 @@ import { inferPiboParent, normalizePiboCategories } from '../constants/piboCateg
 import { adminRoles, hasAnyRole } from '../constants/dashboard';
 import { QUOTATION_SCOPE_PRESET_OPTIONS, QUOTATION_SCOPE_PRESETS } from '../constants/quotationScopePresets';
 import QuotationEmailDialog from '../components/QuotationEmailDialog';
+import { QuotationEmailHistory, QuotationServiceCancellations } from '../components/QuotationActivity';
 import { addServiceDays, datesFromAnnualYears, normalizeDateInputValue, normalizePeriodUnit, periodDisplay, renewalDateFrom, serviceEndDateFrom } from '../utils/servicePeriod';
 
 
@@ -2411,9 +2412,14 @@ export default function Quotations() {
           </div>
         )}
         {previewQuotation && <QuotationPreviewDrawer
+          key={previewQuotation._id}
           quotation={previewQuotation}
           currentUser={currentUser}
           onClose={() => setPreviewQuotation(null)}
+          onQuotationChange={updated => {
+            setPreviewQuotation(normalizeQuotationSnapshot(updated));
+            void loadPage({ silent: true });
+          }}
           onBackToPendingApproval={fromPendingApproval ? () => navigate('/pending-approval') : null}
           onApprove={fromPendingApproval && canApproveQuotation && !['approved', 'rejected'].includes(String(previewQuotation.status || '').toLowerCase()) && (isSuperAdminQuotationUser || !isQuotationAdminApproved(previewQuotation)) ? () => setPreviewDecision({ quotation: previewQuotation, status: 'APPROVED', remarks: '', error: '' }) : null}
           onReject={fromPendingApproval && canApproveQuotation && !['approved', 'rejected'].includes(String(previewQuotation.status || '').toLowerCase()) ? () => setPreviewDecision({ quotation: previewQuotation, status: 'REJECTED', remarks: '', error: '' }) : null}
@@ -3249,12 +3255,12 @@ function HistoryRow({ tone, title, by, date, status }) {
   );
 }
 
-function QuotationPreviewDrawer({ quotation, currentUser, onClose, onBackToPendingApproval, onApprove, onReject }) {
+function QuotationPreviewDrawer({ quotation, currentUser, onClose, onBackToPendingApproval, onApprove, onReject, onQuotationChange }) {
   const isAdminUser = hasAnyRole(currentUser, adminRoles);
   const canEmailPdf = ['admin_approved', 'approved'].includes(String(quotation.status).toLowerCase());
   const canDownloadPdf = isAdminUser;
   const [emailOpen, setEmailOpen] = useState(false);
-  const documentRef = useRef(null);
+  const [tab, setTab] = useState('Document');
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [downloadError, setDownloadError] = useState('');
   const printHtml = useMemo(() => buildQuotationPrintHtml(quotation), [quotation]);
@@ -3274,7 +3280,7 @@ function QuotationPreviewDrawer({ quotation, currentUser, onClose, onBackToPendi
       setDownloadError('Only Admin or Super Admin can download quotation PDFs.');
       return;
     }
-    if (downloadingPdf || !documentRef.current) return;
+    if (downloadingPdf) return;
     setDownloadingPdf(true);
     setDownloadError('');
     try {
@@ -3312,15 +3318,23 @@ function QuotationPreviewDrawer({ quotation, currentUser, onClose, onBackToPendi
             {onApprove && <button type="button" onClick={onApprove} className="btn-lift inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-600 px-5 font-black text-white shadow-sm"><Check className="h-4 w-4" />Approve</button>}
             {onReject && <button type="button" onClick={onReject} className="btn-lift inline-flex min-h-10 items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-5 font-black text-red-700"><X className="h-4 w-4" />Reject</button>}
             <button type="button" onClick={onClose} className="btn-lift min-h-10 rounded-lg border border-slate-200 bg-white px-5 font-black text-slate-700">Close</button>
-            <button type="button" disabled={!canEmailPdf} onClick={() => setEmailOpen(true)} className="btn-lift inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-700 px-5 font-black text-white disabled:opacity-60">{canEmailPdf ? 'Email to Client' : 'Approval Required'}</button>
+            <button type="button" disabled={!canEmailPdf} onClick={() => setEmailOpen(true)} className="btn-lift inline-flex min-h-10 items-center gap-2 rounded-lg bg-emerald-700 px-5 font-black text-white disabled:opacity-60">{canEmailPdf ? (quotation.revisionHistory?.length ? 'Send Revised Quotation' : 'Email to Client') : 'Approval Required'}</button>
             {isAdminUser && <button type="button" disabled={downloadingPdf || !canDownloadPdf} onClick={handleDownloadPdf} className="btn-lift inline-flex min-h-10 items-center gap-2 rounded-lg bg-blue-600 px-5 font-black text-white disabled:opacity-60"><Download className="h-4 w-4" />{downloadingPdf ? 'Generating PDF…' : 'Download PDF'}</button>}
-            {emailOpen && <QuotationEmailDialog quotation={quotation} onClose={() => setEmailOpen(false)} />}
+            {emailOpen && <QuotationEmailDialog quotation={quotation} onClose={() => { setEmailOpen(false); setTab('Email History'); }} />}
           </div>
         </div>
+        <nav aria-label="Quotation details" className="flex gap-2 border-b bg-white px-6 py-2">
+          {['Document', 'Services', 'Email History'].map(label => <button key={label} type="button" aria-pressed={tab === label}
+            onClick={() => setTab(label)} className={`rounded-lg px-4 py-2 text-sm font-bold ${tab === label ? 'bg-teal-700 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{label}</button>)}
+        </nav>
         <div className="hidden-scrollbar flex-1 overflow-auto bg-[radial-gradient(circle_at_top_left,#fff7ed_0,#f8fafc_36%,#eef2f7_100%)] p-5 sm:p-8">
+          {tab === 'Email History' && !emailOpen && <QuotationEmailHistory quotationId={quotation._id} />}
+          {tab === 'Services' && <QuotationServiceCancellations quotation={quotation} onChange={onQuotationChange} />}
+          {tab === 'Document' && <>
           {downloadError && <div className="mx-auto mb-3 max-w-[760px] rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-black text-red-600">{downloadError}</div>}
           {!canEmailPdf && <div className="mx-auto mb-3 max-w-[760px] rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-black text-amber-800">Email to Client becomes available after approval. Admin and Super Admin may download the PDF now for internal review.</div>}
-          <iframe ref={documentRef} title="Quotation document preview" sandbox="allow-same-origin" srcDoc={printHtml} onLoad={preparePreview} scrolling="no" className="mx-auto block w-[794px] max-w-none border-0" style={{ minHeight: 1123 }} />
+          <iframe title="Quotation document preview" sandbox="allow-same-origin" srcDoc={printHtml} onLoad={preparePreview} scrolling="no" className="mx-auto block w-[794px] max-w-none border-0" style={{ minHeight: 1123 }} />
+          </>}
         </div>
       </aside>
     </div>

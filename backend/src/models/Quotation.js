@@ -97,6 +97,7 @@ const QuotationSchema = new mongoose.Schema({
   assignedUserName: { type: String, trim: true },
   creditRateRequests: { type: [mongoose.Schema.Types.Mixed], default: [] },
   revisionHistory: { type: Array, default: [] },
+  serviceCancellationHistory: { type: Array, default: [] },
   emailHistory: { type: [{ to: String, cc: [String], subject: String, sentBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, sentAt: Date }], default: [] },
   managementApproval: { type: mongoose.Schema.Types.Mixed, default: {} },
   approvalDecision: { type: mongoose.Schema.Types.Mixed, default: {} },

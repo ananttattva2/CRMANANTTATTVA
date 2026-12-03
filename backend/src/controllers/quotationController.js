@@ -3,6 +3,7 @@ const { quotationValidityError } = require('../utils/quotationValidity');
 const { directQuotationApproval } = require('../services/directQuotationApproval');
 const { attachQuotationServiceStatus } = require('../services/quotationServiceStatus');
 const Quotation = require('../models/Quotation');
+const QuotationEmailAttempt = require('../models/QuotationEmailAttempt');
 const mongoose = require('mongoose');
 const ProformaInvoice = require('../models/ProformaInvoice');
 const PendingApproval = require('../models/PendingApproval');
@@ -984,6 +985,153 @@ exports.getQuotation = async (req, res) => {
   return res.json({ ok: true, quotation });
 };
 
+exports.quotationEmailHistory = async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'private, no-store');
+    const quotation = await Quotation.findOne(combineFilters({ _id: req.params.id }, await quotationAccessFilter(req.user, { allowFinanceRead: true })))
+      .select('emailHistory').populate('emailHistory.sentBy', 'name email').lean();
+    if (!quotation) return res.status(404).json({ error: 'Quotation not found' });
+    const attempts = await QuotationEmailAttempt.find({ quotation: quotation._id }).lean();
+    const legacy = (quotation.emailHistory || []).map(entry => ({
+      ...entry, status: 'accepted', createdAt: entry.sentAt, senderName: entry.sentBy?.name, senderEmail: entry.sentBy?.email
+    }));
+    const history = [...attempts, ...legacy].sort((a, b) => new Date(b.sentAt || b.createdAt) - new Date(a.sentAt || a.createdAt));
+    return res.json({ ok: true, history });
+  } catch (error) { next(error); }
+};
+
+exports.downloadQuotationEmailPdf = async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'private, no-store');
+    const quotation = await Quotation.exists(combineFilters({ _id: req.params.id }, await quotationAccessFilter(req.user, { allowFinanceRead: true })));
+    if (!quotation) return res.status(404).json({ error: 'Quotation not found' });
+    const attempt = await QuotationEmailAttempt.findOne({ _id: req.params.attemptId, quotation: quotation._id }).select('+pdf');
+    if (!attempt?.pdf) return res.status(404).json({ error: 'Archived PDF not found' });
+    return res.attachment(attempt.filename).type('pdf').send(Buffer.from(attempt.pdf));
+  } catch (error) { next(error); }
+};
+
+exports.cancelQuotationService = async (req, res, next) => {
+  try {
+    const filter = combineFilters({ _id: req.params.id }, await quotationAccessFilter(req.user));
+    const quotation = await Quotation.findOne(filter).lean();
+    if (!quotation) return res.status(404).json({ error: 'Quotation not found' });
+    if (String(quotation.source || 'crm').toLowerCase() !== 'crm') {
+      return res.status(409).json({ error: 'Cancel this service in the originating system.' });
+    }
+    if (String(req.body.version || '') !== new Date(quotation.updatedAt).toISOString()) {
+      return res.status(409).json({ error: 'The quotation changed. Reopen it to review the current services.' });
+    }
+    const index = req.body.index;
+    const originalItems = quotation.items || [];
+    const item = Number.isInteger(index) && originalItems[index];
+    const isService = row => isMeaningfulItem(row) || Boolean(cleanString(row.servicesOffered || row.applicableService));
+    if (!item || !isService(item) || originalItems.filter(isService).length < 2) {
+      return res.status(400).json({ error: 'Select a service on a quotation with at least two services.' });
+    }
+    const items = originalItems.flatMap((row, position) => {
+      if (position === index) return [];
+      if (position > index && row.sourceServiceIndex == null) return [{ ...row, sourceServiceIndex: position }];
+      return [row];
+    });
+    const combined = quotation.pricingMode === 'combined';
+    const groups = combined ? cleanCombinedPricingGroups(quotation.combinedPricingGroups, originalItems, quotation.combinedBasicAmount) : [];
+    const newKeys = new Map(items.map((row, position) => {
+      const oldPosition = position >= index ? position + 1 : position;
+      return [quotationItemKey(originalItems[oldPosition], oldPosition), quotationItemKey(row, position)];
+    }));
+    const combinedPricingGroups = groups.map(group => ({
+      ...group, itemKeys: group.itemKeys.map(key => newKeys.get(key)).filter(Boolean)
+    })).filter(group => group.itemKeys.length);
+    const combinedBasicAmount = roundMoney(combinedPricingGroups.reduce((sum, group) => sum + group.basicAmount, 0));
+    const total = combined ? combinedBasicAmount : roundMoney(items.reduce((sum, row) =>
+      sum + ((Number(row.unit) || 1) * (Number(row.basicAmount) || 0)), 0));
+    const quotationId = String(quotation._id);
+    const number = quotation.quotationNumber;
+    const poFields = prefix => [
+      { [`${prefix}.quotationId`]: quotationId },
+      ...(number ? [{ [`${prefix}.quotationNumber`]: number }] : [])
+    ];
+    const leadIdentifiers = [quotation.leadId, quotation.leadCode, quotation.businessLeadCode].filter(Boolean);
+    const leadIds = [...new Set([quotation.leadRef, ...leadIdentifiers].map(String))]
+      .filter(value => mongoose.isObjectIdOrHexString(value));
+    const leadFilter = { $or: [
+      { _id: { $in: leadIds } },
+      ...['leadCode', 'sourceLeadId', 'externalLeadId'].map(field => ({ [field]: { $in: leadIdentifiers } }))
+    ] };
+    const [invoice, po, leadPo, serviceStates] = await Promise.all([
+      ProformaInvoice.exists({ status: { $ne: 'cancelled' }, $or: [
+        { quotationId: quotation._id }, ...(number ? [{ quotationNumber: number }, { quotationNo: number }] : [])
+      ] }),
+      PendingApproval.exists({ type: 'purchase_order', deletedAt: null, approvalStatus: { $nin: ['REJECTED', 'REVISION_REQUIRED'] },
+        $or: poFields('payload.poYearRows') }),
+      Lead.exists(combineFilters(leadFilter, { $or: ['assignments.poYearRows', 'assignments.originalPoDetails', 'poYearRows', 'originalPoDetails'].flatMap(poFields) })),
+      attachQuotationServiceStatus([quotation])
+    ]);
+    const requiresReview = Boolean(invoice || po || leadPo || quotation.serviceState === 'closed'
+      || serviceStates[0]?.itemClosureStates?.[index] === 'closed');
+    const draft = quotation.status === 'draft' && !quotation.emailHistory?.length &&
+      !await QuotationEmailAttempt.exists({ quotation: quotation._id, status: { $in: ['accepted', 'processing'] } });
+    const revision = 1 + (quotation.revisionHistory?.length || 0);
+    const pending = quotation.serviceCancellationHistory?.some(entry =>
+      entry.status === 'review_requested' && entry.revision === revision && entry.index === index);
+    if (requiresReview && pending) {
+      return res.status(409).json({ error: 'A cancellation review has already been requested for this service.' });
+    }
+    if (req.body.preview === true) return res.json({ ok: true, total, requiresReview, combined, draft });
+    if (requiresReview !== req.body.requiresReview) {
+      return res.status(409).json({ error: 'The review requirements changed. Preview the cancellation again.' });
+    }
+    const reason = cleanString(req.body.reason);
+    if (!reason || reason.length > 1000) return res.status(400).json({ error: 'Enter a cancellation reason of up to 1000 characters.' });
+    const entry = {
+      at: new Date(), userId: String(req.user._id), userName: req.user.name || req.user.email,
+      userEmail: req.user.email, index, item, reason, revision,
+      status: requiresReview ? 'review_requested' : 'cancelled',
+      previousTotal: quotation.grandTotal, proposedTotal: total
+    };
+    const amounts = { items, combinedPricingGroups, combinedBasicAmount, subtotal: total, grandTotal: total };
+    const revisionEntry = {
+      at: entry.at, userId: entry.userId, userName: entry.userName, userEmail: entry.userEmail,
+      reason, changedFields: ['items', 'grandTotal'],
+      changes: [
+        { field: 'items', label: 'Quotation Items', before: originalItems, after: items },
+        { field: 'grandTotal', label: 'Grand Total', before: quotation.grandTotal, after: total }
+      ]
+    };
+    const update = { $push: { serviceCancellationHistory: entry } };
+    if (!requiresReview) {
+      update.$set = { ...amounts, ...(!draft ? directQuotationApproval(req.user, amounts) : {}) };
+      if (!draft) update.$push.revisionHistory = revisionEntry;
+    }
+    const updated = await Quotation.findOneAndUpdate(
+      combineFilters(filter, { updatedAt: quotation.updatedAt }), update, { new: true, runValidators: true }
+    ).populate('createdBy', 'name email').lean();
+    if (!updated) return res.status(409).json({ error: 'The quotation changed. Open it again to retry.' });
+    let workflowWarning;
+    if (requiresReview) {
+      await Notification.create({
+        title: 'Quotation service cancellation review',
+        description: `${number || 'Quotation'} · ${item.servicesOffered || item.applicableService || item.serviceCategory}\n${reason}`,
+        tag: 'Quotation Cancellation', kind: 'quotation_service_cancellation_requested',
+        visibleToRoles: ['admin', 'superadmin', 'finance', 'accounts'],
+        createdBy: req.user._id, createdByName: entry.userName,
+        metadata: { quotationId, serviceIndex: index, revision }
+      }).catch(error => {
+        console.error('[Quotation cancellation] review notification failed', error);
+        workflowWarning = 'The review request was saved, but the notification could not be sent.';
+      });
+    } else if (!draft) {
+      await upsertQuotationPendingApproval(updated, 'UPDATE', true)
+        .catch(error => {
+          console.error('[Quotation cancellation] approval queue sync failed', error);
+          workflowWarning = 'The revision was saved, but the approval queue could not be updated.';
+        });
+    }
+    return res.json({ ok: true, quotation: updated, requiresReview, draft, workflowWarning });
+  } catch (error) { next(error); }
+};
+
 exports.downloadQuotation = async (req, res, next) => {
   try {
     const { createApprovedQuotationPdf, quotationFilename } = require('../services/quotationDelivery');
@@ -1044,19 +1192,51 @@ exports.emailQuotation = async (req, res, next) => {
     if (senderEmail && senderEmail !== email && !cc.includes(senderEmail)) cc.push(senderEmail);
     const serviceRecipients = await require('../services/quotationServiceRecipients').quotationServiceRecipients(quotation);
     for (const recipient of serviceRecipients) if (recipient !== email && !cc.includes(recipient)) cc.push(recipient);
-    const pdf = await createApprovedQuotationPdf(quotation);
-    const content = await clientEmailContent(subject, body, quotation);
-    await sendMail(email, subject, content.html, {
-      branded: false,
-      cc,
-      attachments: [
-        { filename: await quotationFilename(quotation), content: pdf, contentType: 'application/pdf' },
-        content.logo,
-        ...imageAttachments
-      ].filter(Boolean)
+    const attempt = await QuotationEmailAttempt.create({
+      quotation: quotation._id, to: email, cc, subject, body,
+      sentBy: req.user._id, senderName: req.user.name, senderEmail,
+      revision: 1 + (quotation.revisionHistory?.length || 0), status: 'processing'
     });
-    await Quotation.updateOne({ _id: quotation._id }, { $push: { emailHistory: { to: email, cc, subject, sentBy: req.user._id, sentAt: new Date() } } });
-    return res.json({ ok: true, message: 'Quotation email accepted for delivery with the PDF attachment.' });
+    let phase = 'Preparing the email';
+    let rejectedRecipients = [];
+    try {
+      const pdf = await createApprovedQuotationPdf(quotation);
+      const filename = await quotationFilename(quotation);
+      const content = await clientEmailContent(subject, body, quotation);
+      phase = 'Archiving the email and PDF';
+      await QuotationEmailAttempt.updateOne({ _id: attempt._id }, { $set: { pdf, filename, html: content.html } });
+      if (!await Quotation.exists({ _id: quotation._id, updatedAt: quotation.updatedAt, status: quotation.status })) {
+        throw Object.assign(new Error('The quotation changed while preparing the PDF. Reopen it before sending.'), { status: 409 });
+      }
+      phase = 'Submitting the email to the provider';
+      const result = await sendMail(email, subject, content.html, {
+        branded: false,
+        cc,
+        attachments: [
+          { filename, content: pdf, contentType: 'application/pdf' },
+          content.logo,
+          ...imageAttachments
+        ].filter(Boolean)
+      });
+      rejectedRecipients = result?.summary?.rejected || [];
+      if (result?.skipped) {
+        throw Object.assign(new Error(result.summary.response), { status: 409 });
+      }
+      if (rejectedRecipients.some(address => String(address).toLowerCase() === email)) {
+        throw Object.assign(new Error('The mail provider rejected the client email address.'), { status: 422 });
+      }
+    } catch (error) {
+      const reason = [409, 422, 503].includes(error.status) ? error.message : `${phase} failed.`;
+      await QuotationEmailAttempt.updateOne({ _id: attempt._id }, { $set: { status: 'failed', error: reason, rejectedRecipients } });
+      throw error;
+    }
+    let historyWarning;
+    await QuotationEmailAttempt.updateOne({ _id: attempt._id }, { $set: { status: 'accepted', sentAt: new Date(), rejectedRecipients } })
+      .catch(error => {
+        console.error('[Quotation email] failed to record provider acceptance', error);
+        historyWarning = 'The provider accepted the email, but the history entry could not be updated.';
+      });
+    return res.json({ ok: true, message: 'Quotation email accepted for delivery with the PDF attachment.', historyWarning });
   } catch (error) { next(error); }
 };
 
