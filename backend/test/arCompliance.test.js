@@ -515,3 +515,14 @@ test('AR list and review header expose the selected applicant and assigned staff
   assert.equal(review.body.client.assignedUserName, 'Importer User');
   assert.equal(review.body.client.applicantType, 'Importer');
 });
+
+
+test('AR queue identifies Purchase and Sales eligibility independently', async t => {
+  const state = fixture(t);
+  assert.deepEqual((await call('list')).body.rows[0].dataModules, ['purchase']);
+  state.data.sales = structuredClone(state.data.purchase);
+  t.mock.method(Sales, 'find', () => q([state.data.sales]));
+  assert.deepEqual((await call('list')).body.rows[0].dataModules, ['purchase', 'sales']);
+  state.data.purchase.portalUpload = null;
+  assert.deepEqual((await call('list')).body.rows[0].dataModules, ['sales']);
+});

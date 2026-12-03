@@ -1,7 +1,7 @@
 import React from 'react'
-import { Activity, Edit3, Eye, MoreVertical } from 'lucide-react'
+import { Activity, Edit3, Eye, MoreVertical, Users } from 'lucide-react'
 
-export default function UserActionsMenu({ open, onToggle, onView, onEdit, onActivity, label }) {
+export default function UserActionsMenu({ open, onToggle, onView, onEdit, onActivity, onTeams, label }) {
   return (
     <div className="relative inline-flex justify-center">
       <button
@@ -35,6 +35,7 @@ export default function UserActionsMenu({ open, onToggle, onView, onEdit, onActi
           >
             <Edit3 className="h-4 w-4" />
           </button>
+          {onTeams && <button type="button" onClick={onTeams} className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-700 hover:bg-emerald-50" aria-label="Manage user teams" title="Manage teams"><Users className="h-4 w-4" /></button>}
         </div>
       )}
     </div>

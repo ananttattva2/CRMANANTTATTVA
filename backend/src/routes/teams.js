@@ -7,4 +7,6 @@ const { ADMIN_ROLES } = require('../constants/roles');
 router.get('/', requireAuth, requireRoles(ADMIN_ROLES), cacheRead, teamCtrl.listTeams);
 router.post('/', requireAuth, requireRoles(ADMIN_ROLES), teamCtrl.createTeam);
 
+router.put('/user/:userId', requireAuth, requireRoles(ADMIN_ROLES), teamCtrl.setUserTeams);
+
 module.exports = router;

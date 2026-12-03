@@ -63,6 +63,7 @@ import KpiSummary from '../components/dashboard/KpiSummary'
 import ProfileModal from '../components/dashboard/ProfileModal'
 import Sidebar from '../components/dashboard/Sidebar'
 import Topbar from '../components/dashboard/Topbar'
+import UserTeamsModal from '../components/dashboard/UserTeamsModal'
 import UserActionsMenu from '../components/dashboard/UserActionsMenu'
 import UserDetailsModal from '../components/dashboard/UserDetailsModal'
 import PremiumQuotationModal from '../components/PremiumQuotationModal'
@@ -5527,6 +5528,7 @@ export default function AdminDashboard() {
   const [selectedPiboCategory, setSelectedPiboCategory] = useState('')
   const [page, setPage] = useState(1)
   const [modalOpen, setModalOpen] = useState(false)
+  const [teamUser, setTeamUser] = useState(null)
   const [teamModalOpen, setTeamModalOpen] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
@@ -6709,6 +6711,7 @@ export default function AdminDashboard() {
                               onToggle={() => setActiveActionUser((value) => (String(value || '') === String(id) ? null : id))}
                               onView={() => openDetails(user)}
                               onEdit={() => openEdit(user)}
+                              onTeams={canManageUsers ? () => { setTeamUser(user); setActiveActionUser(null) } : undefined}
                               onActivity={() => navigate(`/dashboard/activity-logs?userId=${encodeURIComponent(id)}`)}
                               label={`Actions for ${user.name || user.email || 'user'}`}
                             />
@@ -6816,6 +6819,7 @@ export default function AdminDashboard() {
           canAddRole={hasAnyRole(currentUser, adminRoles)}
         />
       )}
+      {teamUser && <UserTeamsModal user={teamUser} teams={teams} onClose={() => setTeamUser(null)} onSaved={() => loadDashboard({ force: true })} />}
       {teamModalOpen && (
         <CreateTeamModal
           users={users}

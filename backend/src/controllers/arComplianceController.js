@@ -212,6 +212,7 @@ exports.list = wrap(async (req, res) => {
       }, revision);
       const manager = workflow.stage.startsWith('MANAGER');
       return {
+        dataModules: [ownPurchase.some(row => yearKey(row.financialYear) === financialYear) && 'purchase', ownSales.some(row => yearKey(row.financialYear) === financialYear) && 'sales'].filter(Boolean),
         clientId: client._id,
         clientName: nameOf(client),
         ...client.reviewIdentity,

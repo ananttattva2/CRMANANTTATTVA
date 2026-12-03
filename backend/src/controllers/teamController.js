@@ -96,12 +96,7 @@ exports.createTeam = async (req, res) => {
   if (operationHeadId) teamData.operationHead = operationHeadId;
   const team = await Team.create(teamData);
   await ensureCrmTeamId(team);
-  if (memberIds.length) {
-    await Team.updateMany(
-      { _id: { $ne: team._id }, members: { $in: memberIds } },
-      { $pull: { members: { $in: memberIds } } }
-    );
-  }
+
 
   const memberUpdate = operationHeadId
     ? { $set: { teamId: team._id, team: name, managerId, operationHeadId } }
@@ -125,4 +120,33 @@ exports.createTeam = async (req, res) => {
     .lean();
 
   res.status(201).json({ ok: true, team: mapTeam(populated) });
+};
+
+
+exports.setUserTeams = async (req, res) => {
+  try {
+    const mongoose = require('mongoose');
+    const userId = req.params.userId;
+    const ids = cleanIds(req.body.teamIds);
+    if (!mongoose.Types.ObjectId.isValid(userId) || ids.some(id => !mongoose.Types.ObjectId.isValid(id))) return res.status(400).json({ error: 'Invalid user or team.' });
+    if (!Array.isArray(req.body.teamIds)) return res.status(400).json({ error: 'teamIds must be an array.' });
+    const user = await User.findById(userId);
+    if (!user) return res.status(404).json({ error: 'User not found.' });
+    const selected = await Team.find({ _id: { $in: ids } });
+    if (selected.length !== ids.length) return res.status(400).json({ error: 'One or more teams no longer exist. Refresh and try again.' });
+    // Manager and Operation Head assignments remain governed by team leadership.
+    const leadership = await Team.find({ $or: [{ manager: userId }, { operationHead: userId }] }).select('_id');
+    const leadershipIds = leadership.map(team => String(team._id));
+    if (leadershipIds.some(id => !ids.includes(id))) return res.status(400).json({ error: 'Leadership teams cannot be removed here. Update team leadership first.' });
+    await Team.updateMany({ members: userId, _id: { $nin: ids } }, { $pull: { members: userId } });
+    await Team.updateMany({ _id: { $in: ids }, manager: { $ne: userId }, operationHead: { $ne: userId } }, { $addToSet: { members: userId } });
+    const primary = selected.find(team => String(team._id) === String(user.teamId)) || selected[0];
+    if (primary) {
+      user.teamId = primary._id; user.team = primary.name;
+      if (!leadershipIds.includes(String(primary._id))) { user.managerId = primary.manager; user.operationHeadId = primary.operationHead; }
+    } else { user.teamId = undefined; user.team = 'No team assigned'; user.managerId = undefined; user.operationHeadId = undefined; }
+    await user.save();
+    await require('../services/crmCache').invalidateCrmCache();
+    res.json({ ok: true });
+  } catch (error) { console.error('User teams update failed', error); res.status(500).json({ error: 'Unable to update user teams.' }); }
 };
