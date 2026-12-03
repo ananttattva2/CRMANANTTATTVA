@@ -4,9 +4,15 @@ const {getAssignedServiceId,getSelectedLeadId,resolveClientMasterData,mergePopul
 const id=value=>String(value?._id||value||'');
 const token=value=>String(value||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const SHARED_SECTIONS=['companyOverview','basic','registeredAddress','communicationAddress','compliance','msmeRows','cte','cpcb','cpcbScreenshots','processDiagrams','otp','otpContacts','authorised','authorisedPersons','coordinating','coordinatingPersons'];
-function applicant(data){return token(data.basic?.piboCategory||data.selectedLeadSnapshot?.subApplicantType||data.selectedLeadSnapshot?.piboCategory);}
+const leadCode=record=>String(record.data?.selectedLeadSnapshot?.leadCode||record.data?.importMeta?.leadNumber||record.selectedLead?.leadCode||'').trim().toUpperCase();
+function sameLead(target,source){
+ const a=getSelectedLeadId(target),b=getSelectedLeadId(source);
+ if(a&&b)return a===b;
+ const code=leadCode(target);return Boolean(code&&code===leadCode(source));
+}
+function applicant(data){return token(data.basic?.subApplicantType||data.basic?.piboCategory||data.selectedLeadSnapshot?.subApplicantType||data.selectedLeadSnapshot?.piboCategory);}
 function compatibleSource(target,source,serviceId){
- if(id(target._id)===id(source._id)||!getSelectedLeadId(target)||getSelectedLeadId(target)!==getSelectedLeadId(source))return false;
+ if(id(target._id)===id(source._id)||!sameLead(target,source))return false;
  const otherService=getAssignedServiceId(source);
  if(otherService&&otherService!==serviceId)return false;
  const a=resolveClientMasterData(target,serviceId),b=resolveClientMasterData(source,serviceId);
@@ -30,9 +36,13 @@ function hydrateClientData(record,sources=[],serviceId=getAssignedServiceId(reco
 }
 async function resolveHydratedClientData(record,serviceId=getAssignedServiceId(record),options={}){
  const leadId=getSelectedLeadId(record);
- if(!leadId)return resolveClientMasterData(record,serviceId);
+ const code=leadCode(record);
+ if(!leadId&&!code)return resolveClientMasterData(record,serviceId);
+ const identity=[];
+ if(leadId)identity.push(...['selectedLead','data.selectedLead','data.sourceLeadId','data.selectedLeadSnapshot.id','data.selectedLeadSnapshot._id','data.selectedLeadSnapshot.sourceLeadId'].map(key=>({[key]:leadId})));
+ if(code)identity.push(...['data.selectedLeadSnapshot.leadCode','data.importMeta.leadNumber'].map(key=>({[key]:code})));
  const Model=options.ClientModel||Client;
- const sources=await Model.find({$and:[{_id:{$ne:record._id}},{$or:[{selectedLead:leadId},{'data.selectedLead':leadId},{'data.selectedLeadSnapshot.id':leadId},{'data.sourceLeadId':leadId}]},clientMasterSourceRecordFilter(),options.accessFilter||{}]}).select('_id selectedLead assignedServiceId workflowStatus updatedAt data').lean();
+ const sources=await Model.find({$and:[{_id:{$ne:record._id}},{$or:identity},clientMasterSourceRecordFilter(),options.accessFilter||{}]}).select('_id selectedLead assignedServiceId workflowStatus updatedAt data').lean();
  return hydrateClientData(record,sources,serviceId);
 }
 module.exports={compatibleSource,hydrateClientData,resolveHydratedClientData};

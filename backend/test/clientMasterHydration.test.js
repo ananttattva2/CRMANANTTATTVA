@@ -19,3 +19,23 @@ test('pending CPCB onboarding does not restore locked legacy credentials or docu
 test('exact API and review hydration share the candidate query and access filter',async()=>{
  let query;const access={createdBy:'allowed'};const result=await resolveHydratedClientData(draft,'annual',{accessFilter:access,ClientModel:{find(filter){query=filter;return{select(){return this},lean:async()=>[legacy]}}}});assert.ok(query.$and.includes(access));assert.equal(result.compliance.gstNumber,'TEST-GST');
 });
+
+test('migrated sourceLeadId and snapshot ObjectId links restore saved compliance sections', async () => {
+ const { getSelectedLeadId } = require('../src/services/clientMasterResolver');
+ for (const link of [{ sourceLeadId: 'lead' }, { selectedLeadSnapshot: { _id: 'lead' } }, { selectedLeadSnapshot: { sourceLeadId: 'lead' } }]) {
+   const target = { ...draft, selectedLead: undefined, data: { ...draft.data, ...link } };
+   assert.equal(getSelectedLeadId(target), 'lead');
+   assert.equal(hydrateClientData(target, [legacy], 'annual').companyOverview.companySummary, 'Saved summary');
+ }
+});
+test('legacy review records with lead code recover same-service data but reject conflicting linked leads', async () => {
+ const target = { ...draft, selectedLead: undefined, data: { ...draft.data, importMeta: { leadNumber: 'ATPL-LEAD-0067' } } };
+ const source = { ...legacy, data: { ...legacy.data, selectedLeadSnapshot: { leadCode: 'ATPL-LEAD-0067' } } };
+ let query;
+ const result = await resolveHydratedClientData(target, 'annual', { ClientModel: { find(filter) { query = filter; return { select() { return this; }, lean: async () => [source] }; } } });
+ assert.equal(result.companyOverview.companySummary, 'Saved summary');
+ assert.equal(result.cte.plantWiseDetails[0].ctoOrderNo, 'CTO');
+ assert.ok(query.$and[1].$or.some(branch => branch['data.importMeta.leadNumber'] === 'ATPL-LEAD-0067'));
+ assert.equal(hydrateClientData({ ...target, selectedLead: 'different-lead' }, [source], 'annual').compliance.gstNumber, undefined);
+ assert.equal(hydrateClientData(target, [{ ...source, assignedServiceId: 'other-service' }], 'annual').compliance.gstNumber, undefined);
+});

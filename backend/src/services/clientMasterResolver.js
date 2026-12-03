@@ -47,6 +47,8 @@ function getSelectedLeadId(record = {}) {
   return [
     raw.selectedLead,
     raw.data?.selectedLead,
+    raw.data?.sourceLeadId,
+    raw.data?.selectedLeadSnapshot?._id,
     raw.data?.selectedLeadSnapshot?.id,
     raw.data?.selectedLeadSnapshot?.sourceLeadId
   ].map(stringId).find(Boolean) || '';
