@@ -34,7 +34,7 @@ for (const applicant of ['Producer', 'Importer', 'Brand Owner']) test(`${applica
     await (await page.$$('input[type=file]'))[0].uploadFile(file);
     await (await page.$$('.cp-upload-form .cp-upload-submit'))[0].click();
     await page.waitForSelector('.cp-excel-validation tbody tr');
-    assert.ok(await page.$eval('.cp-excel-validation', element => ['A2', 'Registration Type', 'INVALID', 'uploaded successfully'].every(text => element.textContent.includes(text))));
+    assert.ok(await page.$eval('.cp-excel-validation', element => ['A2', 'Registration Type', 'INVALID', 'Your file has been accepted', 'Your SPOC will check the data and update you'].every(text => element.textContent.includes(text))));
     await page.click('.cp-excel-validation details summary');
     assert.ok(await page.$eval('.cp-excel-validation details', element => element.textContent.includes('UnRegistered')));
     assert.equal(await page.$$('.cp-upload-history').then(rows => rows.length), 1);
