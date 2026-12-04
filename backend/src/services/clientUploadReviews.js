@@ -13,10 +13,10 @@ async function registerUpload(row) {
   const id = idOf(row), at = new Date(row.createdAt);
   try {
     await Review.updateOne({ _id: id }, { $setOnInsert: { lead: row.lead, applicantType: row.applicantType, dataType: row.dataType, serviceKey: row.serviceKey,
-      latestUpload: row._id, latestCreatedAt: at, status: 'received', revision: 0, tasks: [], rounds: [],
+      latestUpload: row._id, latestCreatedAt: at, status: row.validation?.valid === false ? 'raw' : 'received', revision: 0, tasks: [], rounds: [],
       history: [event('uploaded', at, { name: 'Client', email: row.uploadedBy }, { uploadId: String(row._id), filename: row.name })] } }, { upsert: true });
   } catch (error) { if (error.code !== 11000) throw error; }
-  await Review.updateOne({ _id: id, $or: [{ latestCreatedAt: { $lt: at } }, { latestCreatedAt: at, latestUpload: { $lt: row._id } }] }, { $set: { latestUpload: row._id, latestCreatedAt: at, status: 'resubmitted', downloadedAt: null, downloadedBy: null, reminderAt: null, reminderLease: null, completedAt: null, reviewDueAt: null, graceDueAt: null, managerDueAt: null, escalationStage: 'review' },
+  await Review.updateOne({ _id: id, $or: [{ latestCreatedAt: { $lt: at } }, { latestCreatedAt: at, latestUpload: { $lt: row._id } }] }, { $set: { latestUpload: row._id, latestCreatedAt: at, status: row.validation?.valid === false ? 'raw' : 'resubmitted', downloadedAt: null, downloadedBy: null, reminderAt: null, reminderLease: null, completedAt: null, reviewDueAt: null, graceDueAt: null, managerDueAt: null, escalationStage: 'review' },
     $inc: { revision: 1 }, $push: { history: event('resubmitted', at, { name: 'Client', email: row.uploadedBy }, { uploadId: String(row._id), filename: row.name }) } });
   return Review.findById(id).lean();
 }

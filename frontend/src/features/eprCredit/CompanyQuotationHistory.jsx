@@ -1,3 +1,4 @@
+import cancellationAmounts from '../../../../shared/quotationCancellation.cjs';
 import React from 'react';
 import { Eye, Mail } from 'lucide-react';
 import creditPricing from '../../../../shared/eprCreditPricing.cjs';
@@ -32,7 +33,7 @@ export function QuotationStatus({ quotation }) {
 }
 
 export default function CompanyQuotationHistory({ quotations, serviceView, onView, onEdit, onRequestCredit, renderApproval, canRevise, formatDate, formatAmount }) {
-  return <div className="overflow-x-auto rounded-xl border bg-white"><table className="w-full min-w-[1200px] text-left text-xs"><thead className="bg-slate-100 uppercase text-slate-500"><tr>{['Quotation No.', 'Date', 'Valid Until', 'Items', 'Amount', serviceView ? 'Service Status' : 'Lead Status', 'Email History', 'Quotation Status', 'Actions'].map(heading => <th key={heading} scope="col" className="p-3">{heading}</th>)}</tr></thead><tbody>{quotations.map((row, index) => <tr key={row._id || row.id} className={`border-t ${index === 0 ? 'bg-emerald-50/60' : ''}`}>
+  return <div className="overflow-x-auto rounded-xl border bg-white"><table className="w-full min-w-[1200px] text-left text-xs"><thead className="bg-slate-100 uppercase text-slate-500"><tr>{['Quotation No.', 'Date', 'Valid Until', 'Items', 'Amount', 'Cancelled Amount', serviceView ? 'Service Status' : 'Lead Status', 'Email History', 'Quotation Status', 'Actions'].map(heading => <th key={heading} scope="col" className="p-3">{heading}</th>)}</tr></thead><tbody>{quotations.map((row, index) => <tr key={row._id || row.id} className={`border-t ${index === 0 ? 'bg-emerald-50/60' : ''}`}>
     <td className="p-3 font-black text-orange-600"><span className="inline-flex items-center gap-2">{row.quotationNumber || '-'}{index === 0 && <em className="rounded-full bg-emerald-600 px-2 py-1 text-[9px] font-black uppercase not-italic tracking-wide text-white">Latest</em>}</span></td>
     <td className="p-3 font-bold">{formatDate(row.quotationDate || row.createdAt)}</td><td className="p-3 font-bold">{formatDate(row.validUntil)}</td>
     <td className="p-3 font-black">
@@ -49,6 +50,7 @@ export default function CompanyQuotationHistory({ quotations, serviceView, onVie
       )}
     </td>
     <td className="p-3 font-black text-orange-600">{row.serviceSummary?.total === null ? 'Shared pricing' : formatAmount(row.serviceSummary?.total ?? (Number(row.grandTotal) || 0))}</td>
+    <td className="p-3 font-bold text-red-600">{formatAmount(cancellationAmounts.quotationCancelledAmount(row))}</td>
     <td className="p-3">
       {row.serviceSummary
         ? <span className={`font-black uppercase ${row.serviceSummary.status === 'closed' ? 'text-red-600' : 'text-emerald-700'}`}>{row.serviceSummary.status}</span>

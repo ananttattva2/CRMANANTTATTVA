@@ -104,3 +104,10 @@ test('reopening a completed review as Raw data waits for a new first download', 
  review=await recordDownload(row,user,new Date('2026-12-10T06:00:00Z'));
  assert.equal(new Date(review.reminderAt).toISOString(),'2026-12-17T06:00:00.000Z');assert.equal(review.status,'raw');
 });
+
+test('invalid uploads start as Raw data and a proper replacement clears the automatic Raw state', async t => {
+ const state=memory(t), first={...upload('raw-auto','2026-12-04T05:00:00Z'),validation:{valid:false,totalErrors:10}};state.uploads.push(first);
+ let review=await registerUpload(first);assert.equal(review.status,'raw');assert.equal(review.downloadedAt,undefined);
+ const next={...upload('proper','2026-12-05T05:00:00Z'),validation:{valid:true,totalErrors:0}};state.uploads.push(next);
+ review=await registerUpload(next);assert.equal(review.status,'resubmitted');assert.equal(review.downloadedAt,null);
+});

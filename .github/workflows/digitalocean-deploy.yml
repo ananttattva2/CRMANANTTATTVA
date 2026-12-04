@@ -61,7 +61,7 @@ jobs:
         run: node --test backend/test/eprCreditRateApproval.test.js backend/test/eprCreditRateBrowser.test.js backend/test/eprCreditQuotationCalculation.test.js backend/test/companyQuotationCreditBrowser.test.js backend/test/quotationListCreditPopupBrowser.test.js backend/test/eprCreditFinalAmountBrowser.test.js
 
       - name: Test bulk service cancellation and user performance
-        run: node --test backend/test/quotationBulkCancellationBrowser.test.js backend/test/userPerformance.test.js backend/test/userPerformanceBrowser.test.js backend/test/dashboardActiveUsers.test.js backend/test/userProductivityReport.test.js backend/test/overallDashboardUsers.test.js
+        run: node --test backend/test/quotationBulkCancellationBrowser.test.js backend/test/userPerformance.test.js backend/test/userPerformanceBrowser.test.js backend/test/deadlineInbox.test.js backend/test/rawReceiptAndDeadlinesBrowser.test.js backend/test/dashboardActiveUsers.test.js backend/test/userProductivityReport.test.js backend/test/overallDashboardUsers.test.js
 
       - name: Test previous client decision identity
         run: node --test backend/test/clientDecisionHistory.test.js backend/test/clientDecisionHistoryBrowser.test.js backend/test/operationsExportParityBrowser.test.js backend/test/pendingApprovalCompliance.test.js backend/test/pendingClientApprovalExcel.test.js backend/test/clientComplianceSubmissionNotifications.test.js

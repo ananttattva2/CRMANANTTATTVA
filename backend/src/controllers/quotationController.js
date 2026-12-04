@@ -1086,7 +1086,7 @@ exports.cancelQuotationService = async (req, res, next) => {
       at: new Date(), userId: String(req.user._id), userName: req.user.name || req.user.email,
       userEmail: req.user.email, index, item, indices, items: indices.map(position => originalItems[position]), reason, revision,
       status: requiresReview ? 'review_requested' : 'cancelled',
-      previousTotal: quotation.grandTotal, proposedTotal: total
+      previousTotal: quotation.grandTotal, proposedTotal: total, cancelledAmount: Math.max(0, roundMoney(Number(quotation.grandTotal || 0) - total))
     };
     const amounts = { items, combinedPricingGroups, combinedBasicAmount, subtotal: total, grandTotal: total };
     const revisionEntry = {

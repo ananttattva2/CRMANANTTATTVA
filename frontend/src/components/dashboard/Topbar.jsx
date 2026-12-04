@@ -1,3 +1,4 @@
+import DeadlineCenter from './DeadlineCenter'
 import ConnectedProfileSettings from './ConnectedProfileSettings'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -268,6 +269,7 @@ export default function Topbar({ currentUser: providedUser, onOpenSidebar, onLog
         </div>
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <DeadlineCenter currentUser={currentUser} />
           <IconButton icon={Info} label="Anant Tattva Website" onClick={() => { window.location.href = 'https://ananttattva.com/' }} />
           <div className="relative">
             <IconButton icon={Bell} label="Notifications" onClick={handleNotifications} badge={notificationCount} pulse={notificationCount > 0} />

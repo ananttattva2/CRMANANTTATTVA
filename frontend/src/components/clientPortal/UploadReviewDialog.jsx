@@ -9,7 +9,7 @@ export default function UploadReviewDialog({ row, onClose, onSaved }) {
   useEffect(() => {
     const previous = document.activeElement, overflow = document.body.style.overflow;
     dialog.current.showModal(); document.body.style.overflow = 'hidden'; let active = true;
-    api.get(`/client-portal/staff/uploads/${row._id}/review`).then(({ data }) => { if (!active) return; setReview(data.review); setTasks(data.review.tasks || []); if (data.review.rounds?.length) setMode(data.review.status === 'raw' ? 'raw' : 'partial'); }).catch(err => { if (active) setError(err.response?.data?.error || 'Review could not be loaded.'); }).finally(() => { if (active) setLoading(false); });
+    api.get(`/client-portal/staff/uploads/${row._id}/review`).then(({ data }) => { if (!active) return; setReview(data.review); setTasks(data.review.tasks || []); const currentRound = data.review.rounds?.some(round => String(round.uploadId) === String(row._id)); setMode(currentRound ? (data.review.status === 'raw' ? 'raw' : data.review.status === 'complete' ? 'complete' : 'partial') : row.validation?.valid === false ? 'raw' : data.review.rounds?.length ? 'partial' : ''); }).catch(err => { if (active) setError(err.response?.data?.error || 'Review could not be loaded.'); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; document.body.style.overflow = overflow; previous?.focus?.(); };
   }, [row._id]);
   const latest = review && String(review.latestUpload) === String(row._id), repeat = review?.rounds?.length > 0;

@@ -19,6 +19,10 @@ router.get('/legal', requireAuth, async (req, res) => {
     res.json({ rows, visibility });
   } catch (error) { res.status(500).json({ error: 'Unable to load Legal SLA records. Please retry.' }); }
 });
+router.get('/deadlines', requireAuth, cacheRead, async (req, res, next) => {
+  try { res.json(await require('../services/deadlineInbox').loadDeadlineInbox(req.user)); }
+  catch (error) { next(error); }
+});
 router.get('/overall', requireAuth, cacheRead, controller.overall);
 router.get('/user-performance', requireAuth, async (req, res, next) => {
   try {

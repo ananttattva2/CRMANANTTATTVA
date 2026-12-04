@@ -1,3 +1,4 @@
+import cancellationAmounts from '../../../shared/quotationCancellation.cjs';
 import CompanyQuotationHistory, { CreditRequestButton, QuotationServiceCounts } from '../features/eprCredit/CompanyQuotationHistory';
 import CountUp from 'react-countup';
 import creditPricing, { CreditTargetSelect } from '../features/eprCredit/CreditTargetSelect';
@@ -2294,10 +2295,10 @@ export default function Quotations() {
                       ['Contact Person', 'w-[170px]'],
                       ['Quotations', 'w-[130px]'],
                       ['Item Count', 'w-[110px]'],
-                      ['Grand Total', 'w-[150px]'],
+                      ['Grand Total', 'w-[150px]'], ['Cancelled Amount', 'w-[150px]'],
                       [serviceView ? 'Service Status' : 'Lead Status', 'w-[130px]']
                     ] : [
-                      ['Quotation', 'w-[170px]'], ['Company', 'w-[250px]'], ['Lead Code', 'w-[130px]'], ['Date', 'w-[125px]'], ['Valid Until', 'w-[125px]'], ['Amount', 'w-[140px]'], ['Status / Actions', 'w-[210px]']
+                      ['Quotation', 'w-[170px]'], ['Company', 'w-[250px]'], ['Lead Code', 'w-[130px]'], ['Date', 'w-[125px]'], ['Valid Until', 'w-[125px]'], ['Amount', 'w-[140px]'], ['Cancelled Amount', 'w-[150px]'], ['Status / Actions', 'w-[210px]']
                     ]).map(([header, width]) => (
                       <th key={header} className={`border-r border-slate-100 px-4 py-5 last:border-r-0 ${width}`}>{header}</th>
                     ))}
@@ -2305,9 +2306,9 @@ export default function Quotations() {
                 </thead>
                 <tbody className="divide-y divide-slate-200">
                   {loading ? (
-                    <tr><td colSpan={7} className="px-5 py-14 text-center font-black text-slate-400">Loading quotations...</td></tr>
+                    <tr><td colSpan={8} className="px-5 py-14 text-center font-black text-slate-400">Loading quotations...</td></tr>
                   ) : listTotal === 0 ? (
-                    <tr><td colSpan={7} className="px-5 py-14 text-center font-black text-slate-400">{serviceView ? `No quotations with ${listMode} services found.` : 'No quotations found.'}</td></tr>
+                    <tr><td colSpan={8} className="px-5 py-14 text-center font-black text-slate-400">{serviceView ? `No quotations with ${listMode} services found.` : 'No quotations found.'}</td></tr>
                   ) : listMode === 'all' ? visibleQuotations.map((row, index) => (
                     <tr key={row._id || row.id} className={`transition hover:bg-emerald-50/40 ${index === 0 && page === 1 ? 'bg-emerald-50/60' : 'bg-white'}`}>
                       <td className="px-4 py-5"><span className="inline-flex items-center gap-2 font-black text-orange-600">{row.quotationNumber || '-'}{index === 0 && page === 1 && <em className="not-italic rounded-full bg-emerald-600 px-2 py-1 text-[9px] font-black uppercase text-white">Latest</em>}</span></td>
@@ -2316,7 +2317,7 @@ export default function Quotations() {
                       <td className="px-4 py-5 font-bold text-slate-700">{formatDisplayDate(row.quotationDate || row.createdAt)}</td>
                       <td className="px-4 py-5 font-bold text-slate-700">{formatDisplayDate(row.validUntil)}</td>
                       <td className="px-4 py-5 font-black text-orange-600">{formatInr(Number(row.grandTotal) || 0)}</td>
-                      <td className="px-4 py-5"><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-black uppercase text-slate-600">{row.status || 'draft'}</span><button type="button" onClick={() => showQuotationDetail(row)} className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 px-3 py-2 text-xs font-black text-emerald-700"><Eye className="h-3.5 w-3.5" /> View</button><CreditRequestButton quotation={row} onRequest={openCreditRequest}/>{renderManagementApprovalAction(row)}{canReviseQuotation(row) && <button type="button" onClick={() => editQuotation(row)} className="rounded-lg border px-3 py-2 text-xs font-black text-orange-600">Edit</button>}</div></td>
+                      <td className="px-4 py-5 font-bold text-red-600">{formatInr(cancellationAmounts.quotationCancelledAmount(row))}</td><td className="px-4 py-5"><div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-black uppercase text-slate-600">{row.status || 'draft'}</span><button type="button" onClick={() => showQuotationDetail(row)} className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 px-3 py-2 text-xs font-black text-emerald-700"><Eye className="h-3.5 w-3.5" /> View</button><CreditRequestButton quotation={row} onRequest={openCreditRequest}/>{renderManagementApprovalAction(row)}{canReviseQuotation(row) && <button type="button" onClick={() => editQuotation(row)} className="rounded-lg border px-3 py-2 text-xs font-black text-orange-600">Edit</button>}</div></td>
                     </tr>
                   )) : visibleCompanyGroups.map((group) => {
                     const quotationCount = group.quotations.length;
@@ -2336,13 +2337,13 @@ export default function Quotations() {
                         <td className="px-4 py-5 font-black uppercase text-slate-600">{first.leadDetails?.contactPerson || '-'}</td>
                         <td className="px-4 py-5"><span className="rounded-full bg-blue-50 px-3 py-2 font-black text-blue-700">{quotationCount}</span></td>
                         <td className="px-4 py-5 font-black text-slate-700">{itemCount}</td>
-                        <td className="px-4 py-5 font-black text-orange-600">{sharedPricing ? 'Shared pricing' : formatInr(grandTotal)}</td>
+                        <td className="px-4 py-5 font-black text-orange-600">{sharedPricing ? 'Shared pricing' : formatInr(grandTotal)}</td><td className="px-4 py-5 font-bold text-red-600">{formatInr(group.quotations.reduce((sum, row) => sum + cancellationAmounts.quotationCancelledAmount(row), 0))}</td>
                         <td className="px-4 py-5">{serviceView
                           ? <span className={`rounded-full border px-3 py-2 text-xs font-black uppercase ${listMode === 'open' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-red-200 bg-red-50 text-red-700'}`}>{listMode}</span>
                           : <QuotationServiceCounts {...serviceCounts} />}
                         </td>
                       </tr>
-                      {isOpen && <tr><td colSpan={7} className="bg-slate-50 p-5"><div className="mb-3 flex items-center justify-between gap-3"><div><h3 className="font-black text-slate-900">{serviceView ? (listMode === 'open' ? 'Open Quotations' : 'Closed Quotations') : 'Company Wise Quotations'}</h3><p className="text-xs font-bold text-slate-500">Latest quotation is always listed first. Select View to open an individual quotation.</p></div><span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-700">{quotationCount} total</span></div><CompanyQuotationHistory quotations={group.quotations} serviceView={serviceView} onView={showQuotationDetail} onEdit={editQuotation} onRequestCredit={openCreditRequest} renderApproval={renderManagementApprovalAction} canRevise={canReviseQuotation} formatDate={formatDisplayDate} formatAmount={formatInr} /></td></tr>}
+                      {isOpen && <tr><td colSpan={8} className="bg-slate-50 p-5"><div className="mb-3 flex items-center justify-between gap-3"><div><h3 className="font-black text-slate-900">{serviceView ? (listMode === 'open' ? 'Open Quotations' : 'Closed Quotations') : 'Company Wise Quotations'}</h3><p className="text-xs font-bold text-slate-500">Latest quotation is always listed first. Select View to open an individual quotation.</p></div><span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-700">{quotationCount} total</span></div><CompanyQuotationHistory quotations={group.quotations} serviceView={serviceView} onView={showQuotationDetail} onEdit={editQuotation} onRequestCredit={openCreditRequest} renderApproval={renderManagementApprovalAction} canRevise={canReviseQuotation} formatDate={formatDisplayDate} formatAmount={formatInr} /></td></tr>}
                     </React.Fragment>;
                   })}
                 </tbody>
