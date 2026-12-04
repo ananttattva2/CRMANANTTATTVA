@@ -60,15 +60,15 @@ function buildDeadlineInbox({ users = [], leads = [], approvals = [], reviews = 
       const warning = !recovery && date(reminder) && +now >= +date(reminder) && +now < +date(due);
       push(`correction:${approval._id}`, resolve(approval.correctionRecipientId, approval.correctionRecipientEmail, approval.correctionRecipientName), warning ? '24h' : '48h', recovery ? 'Compliance recovery' : 'Compliance correction', approval.clientName, approval.uniqueId, due, '/pending-approval', warning ? 'Final 24-hour correction warning' : 'Correct and obtain compliance approval');
     }
-    if (approval.type !== 'purchase_order' || !lead || !approval.actionAt) continue;
+    if (approval.type !== 'purchase_order' || !lead) continue;
     const assignment = postPoRules.assignmentFor(approval, lead);
     if (!assignment) continue;
     if (approval.approvalStatus === 'REJECTED' && String(assignment.poApprovalStatus).toUpperCase() === 'REJECTED') {
       push(`po-rejected:${approval._id}`, resolve(approval.payload?.poSubmittedById, approval.payload?.poSubmittedByEmail, assignment.closureRequestedBy), '48h', 'Rejected PO correction', lead.company, lead.leadCode, add(approval.actionAt, 48), '/sales/lead-generation');
     }
-    if (approval.approvalStatus !== 'APPROVED' || ['REJECTED','REVISION_REQUIRED'].includes(assignment.poApprovalStatus)) continue;
+    if (['REJECTED','REVISION_REQUIRED'].includes(assignment.poApprovalStatus)) continue;
     const owner = resolve(assignment.assignedTo, assignment.assignedToEmail, assignment.assignedToText);
-    if (owner && !assignment.assignedStaff && !assignment.assignedStaffText && !assignment.assignedStaffEmail) {
+    if (approval.approvalStatus === 'APPROVED' && approval.actionAt && owner && !assignment.assignedStaff && !assignment.assignedStaffText && !assignment.assignedStaffEmail) {
       const start = new Date(Math.max(+date(approval.actionAt), +date(assignment.managerAssignedAt || assignment.assignedAt || lead.updatedAt || lead.createdAt || approval.actionAt)));
       const escalated = +now >= +start + 48 * HOUR;
       push(`po-staff:${approval._id}`, owner, escalated ? '48h' : '24h', 'Assign staff to approved PO', lead.company, lead.leadCode, add(start, escalated ? 48 : 24), '/sales/lead-generation');
@@ -76,7 +76,7 @@ function buildDeadlineInbox({ users = [], leads = [], approvals = [], reviews = 
     const tasks = postPoRules.tasksFor(approval, leads, invoices, users, now);
     if (tasks) for (const task of tasks.tasks || []) {
       const actor = resolve(approval.payload?.poSubmittedById, approval.payload?.poSubmittedByEmail, lead.generatedForUser, lead.createdBy);
-      push(`post-po:${approval._id}:${task}`, actor, task === 'manager' ? '48h' : '7d', task === 'manager' ? 'Assign PO manager' : 'Email proforma invoice', lead.company, lead.leadCode, add(approval.actionAt, task === 'manager' ? 48 : 168), task === 'manager' ? '/sales/lead-generation' : '/sales/proforma-invoices');
+      push(`post-po:${approval._id}:${task}`, actor, task === 'manager' ? '48h' : '7d', task === 'manager' ? 'Assign PO manager' : 'Email proforma invoice', lead.company, lead.leadCode, add(tasks.approvedAt, task === 'manager' ? 48 : 168), task === 'manager' ? '/sales/lead-generation' : '/sales/proforma-invoices');
     }
   }
   for (const lead of leads) for (const [index, assignment] of (lead.assignments || []).entries()) {

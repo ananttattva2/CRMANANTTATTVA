@@ -22,3 +22,10 @@ test('deadline loader uses compact projections and excludes unregistered onboard
  for(const[name,rows]of fixtures){const Model=require('../src/models/'+name);t.mock.method(Model,'find',()=>({select(fields){const parts=fields.split(' ');for(const field of parts)assert.equal(parts.some(other=>other!==field&&other.startsWith(field+'.')),false,`${name}: ${field} projection collision`);return this;},maxTimeMS(){return this;},lean:async()=>rows}));}
  const result=await loadDeadlineInbox({_id:'507f1f77bcf86cd799439011',role:'admin'},now);assert.equal(result.total,0);
 });
+
+
+test('post-PO clocks start at recorded admin approval even while final approval is pending',()=>{
+ const result=buildDeadlineInbox({users,leads:[{_id:'lead',company:'Company',createdBy:'alice',assignments:[{}]}],approvals:[{_id:'admin-approved',type:'purchase_order',approvalStatus:'PENDING',poReview:{adminApproval:{at:'2026-12-01T12:00:00Z'}},payload:{leadId:'lead',assignmentIndex:0,poSubmittedById:'alice'}}]},now);
+ assert.equal(result.rows.find(row=>row.id==='post-po:admin-approved:manager').dueAt,'2026-12-03T12:00:00.000Z');
+ assert.equal(result.rows.find(row=>row.id==='post-po:admin-approved:pi').dueAt,'2026-12-08T12:00:00.000Z');
+});
