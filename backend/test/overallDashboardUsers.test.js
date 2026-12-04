@@ -94,3 +94,9 @@ test('user matrix exposes total allocated clients using permanent service owners
   assert.equal(rows.find((row) => row.userId === 'saurabh').poReceivedClientsByYear['2026-27'], 1);
   assert.equal(rows.find((row) => row.userId === 'tushar').allocatedClients, 1);
 });
+
+test('overall dashboard excludes inactive operators and inactive managers from user sections', () => {
+ const users=[{_id:'active',name:'Active',role:'operation',isActive:true,managerId:'inactive-manager'},{_id:'inactive',name:'Inactive',role:'operation',isActive:false},{_id:'inactive-manager',name:'Inactive Manager',role:'manager',isActive:false},{_id:'legacy',name:'Legacy',role:'operation'}];
+ assert.deepEqual(eligibleOperationsUsers(users).map(user=>String(user._id)),['active','legacy']);
+ assert.deepEqual(buildUserSections([],[],users).map(section=>String(section.userId||section.id)),['active','legacy']);
+});

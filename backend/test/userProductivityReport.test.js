@@ -393,3 +393,8 @@ test('removed Company Overview fields do not affect completion', () => {
   assert.ok(!analysis.missingFields.includes('Product Manufacturer'));
   assert.ok(!analysis.missingFields.includes('Number of Employees'));
 });
+
+test('inactive users and their activity are excluded from productivity rows, summary and exports', () => {
+ const report=buildUserProductivityReport({users:[user('active','Active'),{...user('inactive','Inactive'),isActive:false}],sessions:[],activities:[{userId:'inactive',count:20}],leads:[{createdBy:'inactive'}],clients:[],ticketStats:[{_id:'inactive',total:10}],period:{from:'2026-12-01',to:'2026-12-04'}});
+ assert.deepEqual(report.users.map(row=>String(row.id)),['active']);assert.equal(report.summary.totalUsers,1);assert.equal(report.summary.actions,0);assert.equal(report.summary.totalLeads,0);assert.equal(report.summary.supportTickets,0);
+});

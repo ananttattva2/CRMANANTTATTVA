@@ -1,3 +1,4 @@
+import activeUsers from '../../../shared/activeUsers.cjs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Clock3, RefreshCw, TrendingUp, Users, FileCheck2, Search } from 'lucide-react';
 import DashboardShell from '../components/dashboard/DashboardShell';
@@ -106,12 +107,12 @@ export default function UserPerformance() {
     return () => controller.abort();
   }, [period, request]);
 
-  const users = data?.users || [];
+  const users = (data?.users || []).filter(activeUsers.isActiveUser);
   const teams = [...new Set(users.map(person => person.team))].sort();
   const visibleUsers = users.filter(person => !team || person.team === team).sort((a, b) => a.name.localeCompare(b.name));
   const metrics = useMemo(() => {
     if (!data) return {};
-    const ids = new Set(data.users.filter(person => (!team || person.team === team) && (!user || person.id === user)).map(person => person.id));
+    const ids = new Set(data.users.filter(person => activeUsers.isActiveUser(person) && (!team || person.team === team) && (!user || person.id === user)).map(person => person.id));
     const filter = rows => rows.filter(row => ids.has(row.userId))
       .sort((a, b) => String(b.at || b.completedAt || b.assignedAt).localeCompare(String(a.at || a.completedAt || a.assignedAt)));
     const activity = filter(data.operations);

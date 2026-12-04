@@ -78,7 +78,7 @@ import { applicationReportGroups, buildApplicationPortfolio } from '../utils/app
 import { downloadOperationsReportPdf } from '../utils/operationsReportPdf.mjs'
 
 const CALENDAR_TODO_STORAGE_KEY = 'crm.calendar.todos.v1'
-const DASHBOARD_CACHE_KEY = 'crm.dashboard.cache.v10'
+const DASHBOARD_CACHE_KEY = 'crm.dashboard.cache.v11'
 const DASHBOARD_CACHE_TTL_MS = 5 * 60 * 1000
 const DASHBOARD_REQUEST_TIMEOUT_MS = 30000
 
@@ -1082,28 +1082,29 @@ function leadMatchesAnyUserKey(lead = {}, allowedKeys = new Set()) {
   return getLeadOwnerKeys(lead).some((key) => allowedKeys.has(key))
 }
 
-function buildOperationsLeadAnalytics(leads = [], users = [], currentUser = {}) {
+function buildOperationsLeadAnalytics(leads = [], users = [], currentUser = {}, knownUsers = users) {
   const role = normalizeKey(currentUser?.role)
   const canSeeAll = adminRoles.includes(currentUser?.role) || role === 'admin' || role === 'superadmin'
   const canSeeTeam = role === 'manager' || role.includes('operation head')
   let visibleLeads = leads
-  let visibleUsers = users
+  let visibleUsers = users.filter(isUserActive)
 
   if (!canSeeAll && canSeeTeam) {
     const allowedKeys = new Set(getUserMatchKeys(currentUser))
-    visibleUsers = users.filter((user) => userBelongsToManager(user, currentUser) || getUserId(user) === getUserId(currentUser))
+    visibleUsers = users.filter((user) => isUserActive(user) && (userBelongsToManager(user, currentUser) || getUserId(user) === getUserId(currentUser)))
     visibleUsers.flatMap(getUserMatchKeys).forEach((key) => allowedKeys.add(key))
     visibleLeads = leads.filter((lead) => leadMatchesAnyUserKey(lead, allowedKeys))
   } else if (!canSeeAll && !role.includes('compliance')) {
     const allowedKeys = new Set(getUserMatchKeys(currentUser))
-    visibleUsers = users.filter((user) => getUserMatchKeys(user).some((key) => allowedKeys.has(key)))
+    visibleUsers = users.filter((user) => isUserActive(user) && getUserMatchKeys(user).some((key) => allowedKeys.has(key)))
     visibleLeads = leads.filter((lead) => leadMatchesAnyUserKey(lead, allowedKeys))
   }
 
   const userCounts = new Map()
   visibleLeads.forEach((lead) => {
     const ownerKeys = getLeadOwnerKeys(lead)
-    const matchedUser = findUserByOwnerPriority(users, ownerKeys)
+    const matchedUser = findUserByOwnerPriority(knownUsers, ownerKeys)
+    if (matchedUser && !isUserActive(matchedUser)) return
     const id = matchedUser ? (getUserId(matchedUser) || getUserName(matchedUser)) : getLeadOwnerName(lead)
     const name = matchedUser ? getUserName(matchedUser) : getLeadOwnerName(lead)
     const existing = userCounts.get(id) || { id, name, leads: 0 }
@@ -1130,7 +1131,7 @@ function buildOperationsLeadAnalytics(leads = [], users = [], currentUser = {}) 
   )
 
   return {
-    leads: visibleLeads,
+    leads: visibleLeads.filter(lead => { const owner = findUserByOwnerPriority(knownUsers, getLeadOwnerKeys(lead)); return !owner || isUserActive(owner) }),
     ownerRows,
     stageRows,
     assignedTotal: visibleLeads.filter((lead) => normalizeKey(getLeadOwnerName(lead)) !== 'unassigned').length,
@@ -5503,12 +5504,12 @@ export default function AdminDashboard() {
   const [currentUser, setCurrentUser] = useState(() => {
     try { return JSON.parse(localStorage.getItem('user') || 'null') } catch { return null }
   })
-  const [users, setUsers] = useState([])
+  const [allUsers, setUsers] = useState([])
   const [teams, setTeams] = useState([])
   const [availableRoles, setAvailableRoles] = useState(() => defaultRoles.map((name) => ({ name, label: roleLabels[name] || name })))
   const [clients, setClients] = useState([])
   const [complianceClients, setComplianceClients] = useState([])
-  const [leads, setLeads] = useState([])
+  const [allLeads, setLeads] = useState([])
   const [calendarItems, setCalendarItems] = useState([])
   const [quotations, setQuotations] = useState([])
   const [annualReturns, setAnnualReturns] = useState([])
@@ -5552,6 +5553,11 @@ export default function AdminDashboard() {
   const navigate = useNavigate()
   const location = useLocation()
   const isUserManagementView = location.pathname === '/dashboard/users'
+  const users = useMemo(() => isUserManagementView ? allUsers : allUsers.filter(isUserActive), [allUsers, isUserManagementView])
+  const leads = useMemo(() => isUserManagementView ? allLeads : allLeads.filter(lead => {
+    const owner = findUserByOwnerPriority(allUsers, getLeadOwnerKeys(lead))
+    return !owner || isUserActive(owner)
+  }), [allLeads, allUsers, isUserManagementView])
 
   const routeRole = normalizeKey(currentUser?.role)
   const canManageUsers = hasAnyRole(currentUser, adminRoles)
@@ -5647,18 +5653,18 @@ export default function AdminDashboard() {
     annualReturns: isSalesDashboardView ? [] : annualReturns,
     quotations: isSalesDashboardView ? [] : quotations,
     pendingClients: isSalesDashboardView ? [] : pendingClients,
-    users: isSalesDashboardView ? [] : users,
+    users: isSalesDashboardView ? [] : allUsers,
     leads: isSalesDashboardView ? [] : leads,
     currentUser
-  }), [annualReturns, clients, currentUser, isSalesDashboardView, leads, pendingClients, quotations, users])
+  }).filter(row => !row.user || isUserActive(row.user)), [annualReturns, clients, currentUser, isSalesDashboardView, leads, pendingClients, quotations, allUsers])
   const complianceOperationsRows = useMemo(() => buildOperationsRows({
     clients: isSalesDashboardView ? [] : complianceClients,
     annualReturns: isSalesDashboardView ? [] : annualReturns,
     quotations: [],
     pendingClients: [],
-    users,
+    users: allUsers,
     leads: []
-  }), [annualReturns, complianceClients, isSalesDashboardView, users])
+  }).filter(row => !row.user || isUserActive(row.user)), [annualReturns, complianceClients, isSalesDashboardView, allUsers])
   const scopedOperationsRows = useMemo(
     () => getScopedOperationsRows(allOperationsRows, users, currentUser),
     [allOperationsRows, currentUser, users]
@@ -5681,8 +5687,8 @@ export default function AdminDashboard() {
   const operationsScore = scopedOperationAnalytics.score
   const piboCards = useMemo(() => buildPiboCategoryCards(allOperationsRows), [allOperationsRows])
   const operationsLeadAnalytics = useMemo(
-    () => buildOperationsLeadAnalytics(leads, users, currentUser),
-    [currentUser, leads, users]
+    () => buildOperationsLeadAnalytics(leads, users, currentUser, allUsers),
+    [currentUser, leads, users, allUsers]
   )
   const leadFollowUpItems = useMemo(() => buildLeadFollowUpItems(leads), [leads])
   const operationsFollowUps = useMemo(

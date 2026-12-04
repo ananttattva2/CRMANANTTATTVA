@@ -1,3 +1,4 @@
+const { isActiveUser } = require('../../../shared/activeUsers.cjs');
 const User = require('../models/User');
 const UserSession = require('../models/UserSession');
 const AuditLog = require('../models/AuditLog');
@@ -149,7 +150,7 @@ function buildUserProductivityReport({ users, sessions, activities, leads, tempo
     total: Number(item.total) || 0, open: Number(item.open) || 0, resolved: Number(item.resolved) || 0
   }]));
 
-  const rows = users.map((user) => {
+  const rows = users.filter(isActiveUser).map((user) => {
     const id = String(user._id);
     const ownSessions = sessionsByUser.get(id) || [];
     const ownActivities = activitiesByUser.get(id) || [];
@@ -222,12 +223,12 @@ async function getUserProductivityReport({ from, to, requester }) {
   const requesterRole = String(requester?.role || '').trim().toLowerCase().replace(/[\s_-]+/g, '');
   const isAdmin = ['admin', 'superadmin'].includes(requesterRole);
   const requesterId = requester?._id || requester?.id;
-  const reportPromise = require('./crmCache').getCrmCache().remember(`productivity-report-v6:${JSON.stringify({ from: period.from, to: period.to, isAdmin, requesterId: isAdmin ? 'all' : entityId(requesterId) })}`, async () => {
+  const reportPromise = require('./crmCache').getCrmCache().remember(`productivity-report-v7:${JSON.stringify({ from: period.from, to: period.to, isAdmin, requesterId: isAdmin ? 'all' : entityId(requesterId) })}`, async () => {
     const operationTeams = await reportQuery('teams', isAdmin
       ? Team.find().select('name manager operationHead members').sort({ name: 1 }).lean()
       : Team.find({ $or: [{ manager: requesterId }, { operationHead: requesterId }] }).select('name manager operationHead members').sort({ name: 1 }).lean());
     const scopedUserIds = isAdmin ? null : operationTeams.flatMap((team) => [entityId(team.manager), ...(team.members || []).map(entityId)]).filter(Boolean);
-    const userFilter = isAdmin ? {} : { _id: { $in: scopedUserIds } };
+    const userFilter = { isActive: { $ne: false }, ...(isAdmin ? {} : { _id: { $in: scopedUserIds } }) };
     const activityUserFilter = isAdmin ? {} : { userId: { $in: scopedUserIds } };
     const ownerFilter = isAdmin ? {} : { createdBy: { $in: scopedUserIds.filter(id => require('mongoose').isValidObjectId(id)).map(id => new (require('mongoose').Types.ObjectId)(id)) } };
     const createdAt = { $gte: period.start, $lte: period.end };

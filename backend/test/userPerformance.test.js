@@ -61,3 +61,14 @@ test('unsent quotations require an accepted email for the current revision befor
   markQuotationDelivery(quotes,[{quotation:'old',revision:1},{quotation:'current',revision:2}],start+10*hour);
   assert.deepEqual(quotes.map(q=>q.sentToClient),[false,true,false,true,false,false]);
 });
+
+test('inactive staff do not appear in performance users, filters or metric records', async t => {
+ const User=require('../src/models/User'),Lead=require('../src/models/Lead'),Calendar=require('../src/models/CalendarItem'),Quotation=require('../src/models/Quotation'),Activity=require('../src/models/LeadActivity'),Approval=require('../src/models/PendingApproval');
+ const query=value=>({select(){return this;},populate(){return this;},sort(){return this;},lean:async()=>value});
+ const users=[{_id:'alex',name:'Active',isActive:true},{_id:'sam',name:'Inactive',isActive:false},{_id:'legacy',name:'Legacy active'}];
+ t.mock.method(User,'find',()=>query(users));t.mock.method(Lead,'find',()=>query([]));t.mock.method(Quotation,'find',()=>query([]));t.mock.method(Activity,'find',()=>query([]));t.mock.method(Approval,'find',()=>query([]));
+ t.mock.method(Calendar,'find',()=>query(users.map(user=>({_id:user._id,createdAt:date(0),assignedAt:date(0),type:'todo',status:'open',assignees:[{id:user._id}]}))));
+ const {loadUserPerformance}=require('../src/services/userPerformance');
+ const result=await loadUserPerformance({_id:'admin',role:'admin'},'2026-12-01','2026-12-04');
+ assert.deepEqual(result.users.map(user=>user.id),['alex','legacy']);assert.deepEqual(result.operations.map(row=>row.userId),['alex','legacy']);
+});

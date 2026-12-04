@@ -1,3 +1,4 @@
+import activeUsers from '../../../shared/activeUsers.cjs';
 import useCrmRefresh from '../hooks/useCrmRefresh'
 import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -133,7 +134,7 @@ async function loadTemporaryMisLeads() {
 function buildFallbackMisReport({ users = [], leads = [], temporaryLeads = [], clients = [], teams = [], from, to }) {
   const periodClients = clients.filter((client) => dateInReportRange(client.createdAt, from, to))
   const identity = (value) => String(entityId(value) || '').trim().toLowerCase().replace(/\s+/g, ' ')
-  const rows = users.map((account) => {
+  const rows = users.filter(activeUsers.isActiveUser).map((account) => {
     const id = entityId(account._id || account.id)
     const aliases = new Set([id, account.crmUserId, account.email, account.name].map(identity).filter(Boolean))
     const ownedLeads = leads.filter((lead) => {
@@ -425,7 +426,7 @@ export default function SuperAdminDashboard({ misPage = false }) {
       else if (status === 'REJECTED') current.rejected += 1
       approvalCounts.set(owner, current)
     })
-    return (report.users || []).map((row) => {
+    return (report.users || []).filter(activeUsers.isActiveUser).map((row) => {
       const aliases = [row.name, row.email].map((value) => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ')).filter(Boolean)
       const workflow = aliases.map((alias) => approvalCounts.get(alias)).find(Boolean)
       return { ...row, roleLabel: roleLabels[row.role] || row.role || '-',

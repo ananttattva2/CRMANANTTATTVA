@@ -1,10 +1,11 @@
+const { isActiveUser } = require('../../../shared/activeUsers.cjs');
 const { buildOverall, normalizeYear } = require('./overallDashboard');
 const { createOverallServiceVisibility } = require('./overallDashboardVisibility');
 const { userHasAnyRole } = require('../utils/userRoles');
 const { assignedCompanyKey } = require('./assignedCompanyIdentity');
 
 function eligibleOperationsUsers(users, teams = []) {
-  const eligible = users.filter((user) => !userHasAnyRole(user, ['superadmin', 'sales'])
+  const eligible = users.filter((user) => isActiveUser(user) && !userHasAnyRole(user, ['superadmin', 'sales'])
     && String(user.name || '').trim().toLowerCase().replace(/\s+/g, ' ') !== 'himanshu parashar');
   const operators = eligible.filter((user) => userHasAnyRole(user, ['operation', 'operations']));
   const operatorIds = new Set(operators.map((user) => String(user._id)));

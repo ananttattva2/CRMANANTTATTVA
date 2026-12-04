@@ -1,3 +1,4 @@
+const { isActiveUser } = require('../../../shared/activeUsers.cjs');
 const User = require('../models/User');
 const Role = require('../models/Role');
 const jwt = require('jsonwebtoken');
@@ -720,16 +721,16 @@ exports.activityHeartbeat = async (req, res) => {
 
 exports.superAdminOverview = async (_req, res) => {
   const [users, leads] = await Promise.all([
-    User.find().select('name email role team isActive lastLogin').lean(),
+    User.find({ isActive: { $ne: false } }).select('name email role team isActive lastLogin').lean(),
     Lead.find().select('createdBy createdByName company leadCode status workflowStatus closedBy closedAt submittedAt').lean()
   ]);
-  const userRows = users.map((user) => {
+  const userRows = users.filter(isActiveUser).map((user) => {
     const owned = leads.filter((lead) => String(lead.createdBy || '') === String(user._id));
     const closed = owned.filter((lead) => lead.closedBy || /closed/i.test(String(lead.status || ''))).length;
     return { id: user._id, name: user.name || user.email, email: user.email, role: user.role, team: user.team, active: user.isActive !== false, totalLeads: owned.length, openLeads: owned.length - closed, closedLeads: closed, lastLogin: user.lastLogin || null };
   });
   const closedLeads = leads.filter((lead) => lead.closedBy || /closed/i.test(String(lead.status || ''))).length;
-  res.json({ ok: true, summary: { users: users.length, activeUsers: users.filter((user) => user.isActive !== false).length, leads: leads.length, openLeads: leads.length - closedLeads, closedLeads }, users: userRows.sort((a, b) => b.totalLeads - a.totalLeads) });
+  res.json({ ok: true, summary: { users: userRows.length, activeUsers: userRows.length, leads: leads.length, openLeads: leads.length - closedLeads, closedLeads }, users: userRows.sort((a, b) => b.totalLeads - a.totalLeads) });
 };
 
 exports.userProductivityReport = async (req, res) => {

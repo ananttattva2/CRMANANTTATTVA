@@ -1,3 +1,4 @@
+const { isActiveUser } = require('../../../shared/activeUsers.cjs');
 const Lead = require('../models/Lead');
 const LeadActivity = require('../models/LeadActivity');
 const CalendarItem = require('../models/CalendarItem');
@@ -165,7 +166,7 @@ async function loadUserPerformance(requester, from, to) {
     User.find().select('name email crmUserId team teamId isActive').populate('teamId', 'name').lean()
   ]);
   const scopeIds = new Set((scope?.ids || []).map(String));
-  const available = directory.filter(user => scope === null || scopeIds.has(String(user._id)));
+  const available = directory.filter(user => isActiveUser(user) && (scope === null || scopeIds.has(String(user._id))));
   const allowed = new Set(available.map(user => String(user._id)));
   const resolve = userResolver(directory);
   const { start, end } = period;
