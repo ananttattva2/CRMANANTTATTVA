@@ -38,7 +38,7 @@ for (const applicant of ['Producer', 'Importer', 'Brand Owner']) test(`${applica
     await page.click('.cp-excel-validation details summary');
     assert.ok(await page.$eval('.cp-excel-validation details', element => element.textContent.includes('UnRegistered')));
     assert.equal(await page.$$('.cp-upload-history').then(rows => rows.length), 1);
-    assert.ok(await page.$eval('.cp-upload-success', element => element.textContent.includes('Excel uploaded with validation issues')));
+    assert.ok(await page.$eval('.cp-upload-success', element => element.textContent.includes('Your file has been accepted') && element.textContent.includes('Your SPOC will check the data and update you')));
     await page.evaluate(() => [...document.querySelectorAll('.cp-excel-validation [role=tab]')].find(button => button.textContent === 'Summary').click());
     await page.waitForSelector('table[aria-label="Column validation summary"]');
     assert.equal(await page.$$eval('.cp-validation-summary-table tbody tr', rows => rows.length), 2);
