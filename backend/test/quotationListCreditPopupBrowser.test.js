@@ -72,13 +72,13 @@ test('Quotations supports credit requests, service status tabs, and an in-dashbo
    await page.evaluate(label => [...document.querySelectorAll('button')].find(button => button.textContent.trim().startsWith(label)).click(), tab);
    await page.evaluate(() => [...document.querySelectorAll('button')].find(button => button.textContent.includes('Click to view 1 quotation')).click());
    await page.waitForFunction(text => document.querySelector('table table')?.textContent.includes(text), {}, expected);
-   const [text, serviceStatus] = await page.$eval('table table', table => [table.textContent, table.tBodies[0].rows[0].cells[5].textContent.trim()]);
+   const [text, serviceStatus] = await page.$eval('table table', table => [table.textContent, table.tBodies[0].rows[0].cells[[...table.tHead.rows[0].cells].findIndex(cell => cell.textContent === 'Service Status')].textContent.trim()]);
    assert.ok(!text.includes(excluded));
    assert.equal(serviceStatus, status);
  }
  const headings = await page.$$eval('table table thead th', cells => cells.map(cell => cell.textContent));
  assert.equal(headings[headings.indexOf('Service Status') + 1], 'Email History');
- await page.click('table table tbody td:nth-child(7) button');
+ await page.$eval('table table', table => table.tBodies[0].rows[0].cells[[...table.tHead.rows[0].cells].findIndex(cell => cell.textContent === 'Email History')].querySelector('button').click());
  await page.waitForFunction(() => window.detailsCalls === 3);
  await page.evaluate(() => window.resolveCreditDetails());
  await page.waitForFunction(() => document.querySelector('[aria-label="Email History"]')?.textContent.includes('Archived quotation email'));
