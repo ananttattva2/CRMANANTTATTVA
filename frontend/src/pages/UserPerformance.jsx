@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowUpRight, Clock3, RefreshCw, TrendingUp } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUpRight, Clock3, RefreshCw, TrendingUp, Users, FileCheck2, Search } from 'lucide-react';
 import DashboardShell from '../components/dashboard/DashboardShell';
 import api from '../services/api';
 
@@ -7,7 +7,7 @@ const dateFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', 
 const dateTimeFormat = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' });
 const numberFormat = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 1 });
 const field = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800';
-const panel = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6';
+const panel = 'rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6 motion-safe:transition-all motion-safe:duration-300 hover:shadow-md';
 const pageSize = 15;
 
 function dateRange() {
@@ -20,7 +20,7 @@ const operations = [
   ['onTime', 'Within 48 hours', 'bg-emerald-700 text-white'],
   ['late', 'Over 48 to 72 hours', 'bg-amber-100 text-amber-950'],
   ['veryLate', 'Over 72 hours', 'bg-red-100 text-red-900'],
-  ['overdue', 'Open and overdue', 'bg-slate-100 text-slate-900']
+  ['overdue', 'Open and overdue', 'bg-violet-100 text-violet-900']
 ];
 const sales = [
   ['generated', 'Leads generated', 'bg-teal-800'],
@@ -86,6 +86,9 @@ export default function UserPerformance() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(null);
+  const [search, setSearch] = useState('');
+  const detailRef = useRef(null);
+  useEffect(() => { if (selected) detailRef.current?.focus(); }, [selected]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -119,6 +122,7 @@ export default function UserPerformance() {
       quoted: { title: sales[1][1], kind: 'funnel', rows: generated.filter(row => row.quotationCount > 0) },
       closed: { title: sales[2][1], kind: 'funnel', rows: generated.filter(row => row.closedAt) },
       quotations: { title: 'Quotations generated', kind: 'quotation', rows: filter(data.quotations) },
+      unsent: { title: 'Approved · not sent to client', kind: 'quotation', rows: filter(data.quotations).filter(row => row.approved && !row.sent) },
       unassigned: { title: 'Unassigned after 30 days of inactivity', kind: 'release', rows: filter(data.unassigned) }
     };
   }, [data, team, user]);
@@ -127,7 +131,7 @@ export default function UserPerformance() {
   const percent = (part, total) => total ? `${numberFormat.format(100 * part / total)}%` : '—';
 
   return <DashboardShell currentUser={currentUser}>
-    <div className="mx-auto max-w-screen-xl space-y-5 p-4 sm:p-6">
+    <div className="mx-auto max-w-screen-2xl space-y-5 motion-safe:animate-[fadeIn_.4s_ease-out] bg-gradient-to-br from-emerald-50/50 via-slate-50 to-sky-50/40 p-4 sm:p-6">
       <header>
         <h1 className="text-2xl font-black text-slate-950 sm:text-3xl">User Performance</h1>
         <p className="mt-1 text-sm text-slate-600">Operations turnaround and Sales conversion</p>
@@ -151,6 +155,14 @@ export default function UserPerformance() {
       {loading && <p role="status" className={panel}>Loading user performance…</p>}
       {error && <p role="alert" className="rounded-xl bg-red-50 p-4 text-red-800">{error}</p>}
       {!loading && data && <>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            ['Total users', users.filter(person => (!team || person.team === team) && (!user || person.id === user)).length, Users, 'from-emerald-50 to-green-100/70', 'text-emerald-700'],
+            ['Total operations', completed + count('overdue'), Clock3, 'from-sky-50 to-cyan-100/70', 'text-sky-700'],
+            ['Total sales leads', count('generated'), TrendingUp, 'from-violet-50 to-purple-100/70', 'text-violet-700'],
+            ['Conversion rate', percent(count('closed'), count('generated')), FileCheck2, 'from-amber-50 to-orange-100/70', 'text-orange-700']
+          ].map(([label, value, Icon, gradient, tone]) => <article key={label} className={`flex items-center gap-4 rounded-2xl border border-white bg-gradient-to-br ${gradient} p-5 shadow-sm motion-safe:transition-transform motion-safe:duration-300 hover:-translate-y-1`}><span className={`rounded-2xl bg-white/70 p-3 ${tone}`}><Icon className="h-6 w-6"/></span><div><p className="text-xs font-semibold text-slate-600">{label}</p><p className="mt-1 text-3xl font-black tabular-nums text-slate-900">{value}</p></div></article>)}
+        </div>
         <div className="grid gap-5 lg:grid-cols-2">
           <section className={panel} aria-labelledby="operations-performance">
             <div className="flex items-center justify-between gap-3">
@@ -158,12 +170,12 @@ export default function UserPerformance() {
               <span className="text-sm font-bold text-teal-800">{percent(count('onTime'), completed)} within 48 hours</span>
             </div>
             <p className="mb-4 mt-2 text-sm text-slate-600">Calendar to-dos and follow-ups assigned in the selected period. Timing uses elapsed hours.</p>
-            <div className="space-y-2">
+            <div className="flex flex-col items-center gap-5 sm:flex-row"><div className="relative h-40 w-40 shrink-0 rounded-full" role="img" aria-label={`${completed + count('overdue')} total operations`} style={{ background: `conic-gradient(#059669 0 ${100 * count('onTime') / (completed + count('overdue') || 1)}%, #fbbf24 0 ${100 * (count('onTime') + count('late')) / (completed + count('overdue') || 1)}%, #fb7185 0 ${100 * completed / (completed + count('overdue') || 1)}%, #a78bfa 0 100%)` }}><div className="absolute inset-5 flex flex-col items-center justify-center rounded-full bg-white"><strong className="text-4xl font-black text-slate-900">{completed + count('overdue')}</strong><span className="text-xs text-slate-500">Total operations</span></div></div><div className="w-full space-y-2">
               {operations.map(([id, label, tone]) => <button key={id} type="button" aria-pressed={selected === id} onClick={() => setSelected(id)}
-                className={`flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left font-bold hover:brightness-95 ${tone}`}>
+                className={`flex w-full items-center justify-between gap-3 rounded-xl px-4 py-3 text-left text-sm font-bold motion-safe:transition-transform hover:translate-x-1 hover:brightness-95 ${tone}`}>
                 {label}<span className="flex items-center gap-2"><strong className="text-xl">{numberFormat.format(count(id))}</strong><ArrowUpRight aria-hidden="true" className="h-4 w-4" /></span>
               </button>)}
-            </div>
+            </div></div>
           </section>
           <section className={panel} aria-labelledby="sales-performance">
             <div className="flex items-center justify-between gap-3">
@@ -175,20 +187,25 @@ export default function UserPerformance() {
               className="mb-2 block w-full rounded-lg px-2 py-1 text-left hover:bg-slate-50">
               <span className="mb-1 flex justify-between gap-2 text-sm font-bold text-slate-800">{label}<span>{numberFormat.format(count(id))}</span></span>
               <span aria-hidden="true" className="block h-3 rounded-full bg-slate-100">
-                <span className={`block h-full rounded-full ${tone}`} style={{ width: `${count('generated') ? 100 * count(id) / count('generated') : 0}%` }} />
+                <span className={`block h-full rounded-full motion-safe:transition-all motion-safe:duration-700 ${tone}`} style={{ width: `${count('generated') ? 100 * count(id) / count('generated') : 0}%` }} />
               </span>
             </button>)}
             <div className="mt-4 grid gap-2 sm:grid-cols-2">
-              {['quotations', 'unassigned'].map(id => <button key={id} type="button" aria-pressed={selected === id} onClick={() => setSelected(id)}
+              {['quotations', 'unassigned', 'unsent'].map(id => <button key={id} type="button" aria-pressed={selected === id} onClick={() => setSelected(id)}
                 className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm font-bold hover:brightness-95 ${id === 'unassigned' ? 'bg-orange-100 text-orange-950' : 'bg-teal-50 text-teal-900'}`}>
                 {metrics[id].title}<strong className="text-lg">{numberFormat.format(count(id))}</strong>
               </button>)}
             </div>
           </section>
         </div>
-        {metrics[selected] && <DetailTable key={selected} users={users} metric={metrics[selected]} detailRef={node => {
-          if (node && document.activeElement !== node && !node.contains(document.activeElement)) node.focus();
-        }} />}
+        <section className={panel} aria-label="User performance details">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="flex items-center gap-2 text-lg font-black text-slate-900"><Users className="h-5 w-5 text-emerald-700"/>User Performance Details</h2><label className="flex items-center gap-2 rounded-lg border px-3 py-2"><Search className="h-4 w-4 text-slate-400"/><input aria-label="Search users and teams" placeholder="Search users, teams…" value={search} onChange={event => setSearch(event.target.value)} className="min-w-0 text-sm outline-none"/></label></div>
+          <div className="overflow-x-auto"><table className="w-full whitespace-nowrap text-left text-sm"><thead className="bg-emerald-50 text-xs text-slate-600"><tr>{['User', 'Team', 'Leads generated', 'Quotations', 'Won', 'Pending operations', 'Conversion', 'Approved · unsent', 'Status'].map(label => <th key={label} scope="col" className="px-3 py-3">{label}</th>)}</tr></thead><tbody className="divide-y divide-slate-100">{visibleUsers.filter(person => (!user || person.id === user) && `${person.name} ${person.team}`.toLowerCase().includes(search.toLowerCase())).map(person => {
+            const amount = id => (metrics[id]?.rows || []).filter(row => row.userId === person.id).length;
+            return <tr key={person.id} className="transition-colors hover:bg-slate-50"><td className="px-3 py-3 font-semibold"><span className="mr-2 inline-flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-800">{person.name.split(' ').map(word => word[0]).slice(0, 2).join('')}</span>{person.name}</td><td className="px-3 py-3"><span className="rounded-full bg-emerald-50 px-2 py-1 text-xs text-emerald-700">{person.team}</span></td>{['generated', 'quotations', 'closed', 'overdue'].map(id => <td key={id} className="px-3 py-3 tabular-nums">{amount(id)}</td>)}<td className="px-3 py-3 font-bold text-emerald-700">{percent(amount('closed'), amount('generated'))}</td><td className="px-3 py-3 font-bold text-amber-700">{amount('unsent')}</td><td className="px-3 py-3"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${person.active ? 'bg-green-50 text-green-700' : 'bg-orange-50 text-orange-700'}`}>{person.active ? 'Active' : 'Inactive'}</span></td></tr>;
+          })}</tbody></table></div>
+        </section>
+        {metrics[selected] && <DetailTable key={selected} users={users} metric={metrics[selected]} detailRef={detailRef} />}
       </>}
     </div>
   </DashboardShell>;

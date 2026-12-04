@@ -954,7 +954,7 @@ exports.listQuotations = async (req, res) => {
   const listView = ['directory', 'mis'].includes(req.query.view);
   const includeServiceStatus = req.query.view === 'directory' && req.query.includeServiceStatus === 'true';
   const serviceFields = ' combinedPricingGroups items.id items.servicesOffered items.applicableService items.eprCategory items.serviceCategory items.subApplicantType items.piboCategory items.applicantType items.servicesForYear items.financialYear';
-  const listFields = 'quotationNumber leadId leadRef clientRef leadCode businessLeadCode companyName leadDetails.companyName leadDetails.contactPerson quotationDate validUntil serviceState pricingMode combinedBasicAmount grandTotal status source createdByName preparedByName leadGeneratedBy assignedUserName managementApproval.status managementApproval.approverId managementApproval.approverName createdBy createdAt updatedAt items.assignedServiceId items.sourceServiceIndex items.unit items.basicAmount items.businessCategory'
+  const listFields = 'serviceCancellationHistory quotationNumber leadId leadRef clientRef leadCode businessLeadCode companyName leadDetails.companyName leadDetails.contactPerson quotationDate validUntil serviceState pricingMode combinedBasicAmount grandTotal status source createdByName preparedByName leadGeneratedBy assignedUserName managementApproval.status managementApproval.approverId managementApproval.approverName createdBy createdAt updatedAt items.assignedServiceId items.sourceServiceIndex items.unit items.basicAmount items.businessCategory'
     + (includeServiceStatus ? serviceFields : '');
   const query = Quotation.find(scopedFilter)
     .select(listView ? listFields : req.query.view === 'lead-review'
@@ -1022,24 +1022,22 @@ exports.cancelQuotationService = async (req, res, next) => {
     if (String(req.body.version || '') !== new Date(quotation.updatedAt).toISOString()) {
       return res.status(409).json({ error: 'The quotation changed. Reopen it to review the current services.' });
     }
-    const index = req.body.index;
     const originalItems = quotation.items || [];
-    const item = Number.isInteger(index) && originalItems[index];
+    const indices = [...new Set(Array.isArray(req.body.indices) ? req.body.indices : [req.body.index])];
     const isService = row => isMeaningfulItem(row) || Boolean(cleanString(row.servicesOffered || row.applicableService));
-    if (!item || !isService(item) || originalItems.filter(isService).length < 2) {
-      return res.status(400).json({ error: 'Select a service on a quotation with at least two services.' });
+    if (!indices.length || indices.some(index => !Number.isInteger(index) || !originalItems[index] || !isService(originalItems[index]))) {
+      return res.status(400).json({ error: 'Select valid services to cancel.' });
     }
-    const items = originalItems.flatMap((row, position) => {
-      if (position === index) return [];
-      if (position > index && row.sourceServiceIndex == null) return [{ ...row, sourceServiceIndex: position }];
-      return [row];
-    });
+    const selectedIndices = new Set(indices);
+    const index = indices[0];
+    const item = originalItems[index];
+    const retained = originalItems.map((row, position) => ({ row, position })).filter(({ position }) => !selectedIndices.has(position));
+    const items = retained.map(({ row, position }, nextPosition) => position !== nextPosition && row.sourceServiceIndex == null
+      ? { ...row, sourceServiceIndex: position } : row);
     const combined = quotation.pricingMode === 'combined';
     const groups = combined ? cleanCombinedPricingGroups(quotation.combinedPricingGroups, originalItems, quotation.combinedBasicAmount) : [];
-    const newKeys = new Map(items.map((row, position) => {
-      const oldPosition = position >= index ? position + 1 : position;
-      return [quotationItemKey(originalItems[oldPosition], oldPosition), quotationItemKey(row, position)];
-    }));
+    const newKeys = new Map(retained.map(({ position }, nextPosition) =>
+      [quotationItemKey(originalItems[position], position), quotationItemKey(items[nextPosition], nextPosition)]));
     const combinedPricingGroups = groups.map(group => ({
       ...group, itemKeys: group.itemKeys.map(key => newKeys.get(key)).filter(Boolean)
     })).filter(group => group.itemKeys.length);
@@ -1069,12 +1067,12 @@ exports.cancelQuotationService = async (req, res, next) => {
       attachQuotationServiceStatus([quotation])
     ]);
     const requiresReview = Boolean(invoice || po || leadPo || quotation.serviceState === 'closed'
-      || serviceStates[0]?.itemClosureStates?.[index] === 'closed');
+      || indices.some(position => serviceStates[0]?.itemClosureStates?.[position] === 'closed'));
     const draft = quotation.status === 'draft' && !quotation.emailHistory?.length &&
       !await QuotationEmailAttempt.exists({ quotation: quotation._id, status: { $in: ['accepted', 'processing'] } });
     const revision = 1 + (quotation.revisionHistory?.length || 0);
     const pending = quotation.serviceCancellationHistory?.some(entry =>
-      entry.status === 'review_requested' && entry.revision === revision && entry.index === index);
+      entry.status === 'review_requested' && entry.revision === revision && (entry.indices || [entry.index]).some(position => selectedIndices.has(position)));
     if (requiresReview && pending) {
       return res.status(409).json({ error: 'A cancellation review has already been requested for this service.' });
     }
@@ -1086,7 +1084,7 @@ exports.cancelQuotationService = async (req, res, next) => {
     if (!reason || reason.length > 1000) return res.status(400).json({ error: 'Enter a cancellation reason of up to 1000 characters.' });
     const entry = {
       at: new Date(), userId: String(req.user._id), userName: req.user.name || req.user.email,
-      userEmail: req.user.email, index, item, reason, revision,
+      userEmail: req.user.email, index, item, indices, items: indices.map(position => originalItems[position]), reason, revision,
       status: requiresReview ? 'review_requested' : 'cancelled',
       previousTotal: quotation.grandTotal, proposedTotal: total
     };
@@ -1112,11 +1110,11 @@ exports.cancelQuotationService = async (req, res, next) => {
     if (requiresReview) {
       await Notification.create({
         title: 'Quotation service cancellation review',
-        description: `${number || 'Quotation'} · ${item.servicesOffered || item.applicableService || item.serviceCategory}\n${reason}`,
+        description: `${number || 'Quotation'} · ${indices.length} service(s)\n${reason}`,
         tag: 'Quotation Cancellation', kind: 'quotation_service_cancellation_requested',
         visibleToRoles: ['admin', 'superadmin', 'finance', 'accounts'],
         createdBy: req.user._id, createdByName: entry.userName,
-        metadata: { quotationId, serviceIndex: index, revision }
+        metadata: { quotationId, serviceIndex: index, serviceIndices: indices, revision }
       }).catch(error => {
         console.error('[Quotation cancellation] review notification failed', error);
         workflowWarning = 'The review request was saved, but the notification could not be sent.';

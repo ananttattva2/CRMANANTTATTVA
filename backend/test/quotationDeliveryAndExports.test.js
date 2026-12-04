@@ -254,3 +254,29 @@ test('quotation send automatically copies the configured CTO and Solid Waste own
   const res = response(); await controller.emailQuotation({ user: actor, params: { id: quote._id }, body: { email: 'client@example.test', cc: 'kshitij@example.test', subject: 'Quote', body: 'Please review' } }, res, error => { throw error; });
   assert.equal(res.code, 200); assert.ok(options.cc.includes('kshitij@example.test')); assert.ok(options.cc.includes('suraj@example.test')); assert.equal(options.cc.filter(email => email === 'kshitij@example.test').length, 1);
 });
+
+test('bulk cancellation is one version-guarded write with a shared remark and supports all services', async t => {
+  const saved = { ...quote, updatedAt: new Date(), items: Array.from({length: 5}, (_, i) => ({servicesOffered: `Service ${i}`, basicAmount: 100, unit: 1})), grandTotal: 500 };
+  t.mock.method(Quotation, 'findOne', () => query(saved));
+  t.mock.method(Lead, 'find', () => query([]));
+  t.mock.method(ProformaInvoice, 'exists', async () => null);
+  t.mock.method(PendingApproval, 'exists', async () => null);
+  t.mock.method(Lead, 'exists', async () => null);
+  t.mock.method(PendingApproval, 'findOneAndUpdate', async () => ({_id: 'approval'}));
+  t.mock.method(User, 'find', () => query([]));
+  t.mock.method(Notification, 'create', async () => ({save: async () => {}}));
+  let updates = [];
+  t.mock.method(Quotation, 'findOneAndUpdate', (filter, update) => { updates.push(update); return query({...saved, ...update.$set}); });
+  for (const indices of [[0, 3], [0, 1, 2, 3, 4]]) {
+    const body = {indices, version: saved.updatedAt.toISOString(), reason: 'One shared remark', requiresReview: false};
+    const preview = response();await controller.cancelQuotationService({user: {...actor,role:'admin'},params:{id:saved._id},body:{...body,preview:true}}, preview, assert.ifError);
+    assert.equal(preview.body.total, (5-indices.length)*100);
+    const res = response();await controller.cancelQuotationService({user:{...actor,role:'admin'},params:{id:saved._id},body}, res, assert.ifError);
+    assert.equal(updates.at(-1).$set.items.length, 5-indices.length);
+    assert.equal(updates.at(-1).$push.serviceCancellationHistory.items.length, indices.length);
+    assert.equal(updates.at(-1).$push.serviceCancellationHistory.reason, body.reason);
+  }
+  assert.equal(updates.length,2);
+  const bad=response();await controller.cancelQuotationService({user:actor,params:{id:saved._id},body:{indices:[99],version:saved.updatedAt.toISOString()}},bad,assert.ifError);
+  assert.equal(bad.code,400);assert.equal(updates.length,2);
+});

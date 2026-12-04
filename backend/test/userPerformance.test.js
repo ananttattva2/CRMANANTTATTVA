@@ -49,3 +49,15 @@ test('Sales separates lead generation, quotation authorship, wins, and previous-
   assert.equal(rows.unassigned[0].userId, 'sam');
   assert.equal(rows.unassigned[0].lastActivityAt, date(-716));
 });
+
+
+test('unsent quotations require an accepted email for the current revision before report end', () => {
+  const { markQuotationDelivery } = require('../src/services/userPerformance');
+  const quotes = [
+    {_id:'old',revisionHistory:[{at:date(5)}]}, {_id:'current',revisionHistory:[{at:date(5)}]},
+    {_id:'failed'}, {_id:'legacy',emailHistory:[{sentAt:date(3)}]}, {_id:'later'},
+    {_id:'legacy-revised',revisionHistory:[{at:date(5)}],emailHistory:[{sentAt:date(3)}]}
+  ];
+  markQuotationDelivery(quotes,[{quotation:'old',revision:1},{quotation:'current',revision:2}],start+10*hour);
+  assert.deepEqual(quotes.map(q=>q.sentToClient),[false,true,false,true,false,false]);
+});

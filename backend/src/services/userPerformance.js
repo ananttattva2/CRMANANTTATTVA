@@ -2,6 +2,7 @@ const Lead = require('../models/Lead');
 const LeadActivity = require('../models/LeadActivity');
 const CalendarItem = require('../models/CalendarItem');
 const Quotation = require('../models/Quotation');
+const QuotationEmailAttempt = require('../models/QuotationEmailAttempt');
 const PendingApproval = require('../models/PendingApproval');
 const User = require('../models/User');
 const { assigneesOf } = require('../../../shared/calendarAssignment.cjs');
@@ -107,7 +108,8 @@ function salesRows({ leads, quotes, created, approvals, releases, releaseLeads }
     const generated = time(quote.createdAt || quote.quotationDate);
     if (owner && generated >= period.start && generated <= period.end) quotations.push({
       id: String(quote._id), userId: String(owner._id), reference: quote.quotationNumber,
-      label: quote.companyName || quote.leadDetails?.companyName || lead?.company, at: iso(generated)
+      label: quote.companyName || quote.leadDetails?.companyName || lead?.company, at: iso(generated),
+      approved: ['approved', 'admin_approved'].includes(quote.status), sent: Boolean(quote.sentToClient)
     });
   }
   const won = new Map();
@@ -144,6 +146,18 @@ function salesRows({ leads, quotes, created, approvals, releases, releaseLeads }
   return { funnel, quotations, unassigned };
 }
 
+function markQuotationDelivery(quotes, accepted, end) {
+  const sentRevisions = new Set(accepted.map(attempt => `${attempt.quotation}:${attempt.revision}`));
+  for (const quote of quotes) {
+    const revision = 1 + (quote.revisionHistory?.length || 0);
+    const revisedAt = time(quote.revisionHistory?.at(-1)?.at);
+    quote.sentToClient = sentRevisions.has(`${quote._id}:${revision}`) || (quote.emailHistory || []).some(entry => {
+      const sent = time(entry.sentAt);
+      return sent <= end && (!Number.isFinite(revisedAt) || sent >= revisedAt);
+    });
+  }
+}
+
 async function loadUserPerformance(requester, from, to) {
   const period = performancePeriod(from, to);
   const [scope, directory] = await Promise.all([
@@ -175,13 +189,15 @@ async function loadUserPerformance(requester, from, to) {
         { $or: [range('createdAt'), { createdAt: null, ...range('quotationDate') }] },
         { $or: [{ createdBy: { $in: available.map(user => user._id) } }, { createdBy: null }] }
       ] }
-    ] }).select('createdAt quotationDate quotationNumber leadRef leadId leadCode businessLeadCode companyName leadDetails.companyName createdBy createdByName').lean(),
+    ] }).select('status revisionHistory.at emailHistory.sentAt createdAt quotationDate quotationNumber leadRef leadId leadCode businessLeadCode companyName leadDetails.companyName createdBy createdByName').lean(),
     LeadActivity.find({ type: 'lead_created', lead: { $in: ids }, actor: { $ne: null } }).select('lead actor').sort({ createdAt: 1 }).lean(),
     PendingApproval.find({ type: 'purchase_order', deletedAt: null, approvalStatus: 'APPROVED', actionAt: { $ne: null, $lte: new Date(end) },
       $or: [{ 'payload.leadId': { $in: [...ids, ...references] } }, { 'payload.leadCode': { $in: references } }]
     }).select('payload.leadId payload.leadCode actionAt').lean(),
     Lead.find({ _id: { $in: releases.map(event => event.lead) } }).select('leadCode company').lean()
   ]);
+  const accepted = quotes.length ? await QuotationEmailAttempt.find({ quotation: { $in: quotes.map(quote => quote._id) }, status: 'accepted', sentAt: { $lte: new Date(end) } }).select('quotation revision sentAt').lean() : [];
+  markQuotationDelivery(quotes, accepted, end);
   const visible = rows => rows.filter(row => allowed.has(row.userId));
   const sales = salesRows({ leads, quotes, created, approvals, releases, releaseLeads }, resolve, period);
   return {
@@ -193,4 +209,4 @@ async function loadUserPerformance(requester, from, to) {
   };
 }
 
-module.exports = { loadUserPerformance, performancePeriod, operationRows, salesRows, userResolver };
+module.exports = { markQuotationDelivery, loadUserPerformance, performancePeriod, operationRows, salesRows, userResolver };
