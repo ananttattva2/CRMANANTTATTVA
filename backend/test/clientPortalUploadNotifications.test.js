@@ -15,13 +15,15 @@ test('Excel receipt emails reach deduplicated SPOCs and closing user with escape
   delete require.cache[servicePath];
   try {
     const { notifyUpload } = require(servicePath);
-    const result = await notifyUpload({ lead: 'lead1', applicantType: 'Importer', uploadedBy: 'client@example.com', name: 'details.xlsx', url: 'https://files.example/data.xlsx' });
+    const result = await notifyUpload({ lead: 'lead1', applicantType: 'Importer', uploadedBy: 'client@example.com', name: 'details.xlsx', validation: { valid: false, totalErrors: 4 }, url: 'https://files.example/data.xlsx' });
     assert.deepEqual(new Set(sent.map(row => row.to)), new Set(['spoc@example.com', 'service@example.com', 'closer@example.com', 'superadmin@example.com']));
     assert.deepEqual(result, { sent: 3, failed: 1 });
     assert.match(sent[0].subject, /Importer data received/);
     assert.match(sent[0].html, /&lt;Client &amp; Co&gt;/);
     assert.match(sent[0].html, /available for your review/);
     assert.match(sent[0].html, /details.xlsx/);
+    assert.match(sent[0].html, /Raw data \/ template mismatch/);
+    assert.match(sent[0].html, /The assigned SPOC must check the data and update the client/);
     assert.match(sent[0].html, /<html>/);
     assert.match(sent[0].html, /Client Data Uploads/);
     assert.match(sent[0].html, /background:#f26522/);

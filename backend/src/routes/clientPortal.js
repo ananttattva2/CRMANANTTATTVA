@@ -16,6 +16,7 @@ router.post('/login', controller.emailLogin);
 router.get('/overview', controller.requireClient, controller.overview);
 router.get('/uploads', controller.requireClient, uploads.list);
 router.get('/staff/uploads', requireAuth, staff.list);
+router.get('/staff/uploads/:id/preview', requireAuth, staff.preview);
 router.post('/staff/uploads/:id/download', requireAuth, staff.download);
 router.get('/staff/uploads/:id/review', requireAuth, staff.review);
 router.post('/staff/uploads/:id/review', requireAuth, staff.saveReview);

@@ -59,3 +59,20 @@ exports.saveReview = async (req, res) => {
   catch (error) { respondError(res, error); }
 };
 exports.authorizedUpload = authorizedUpload;
+
+// Preview is read-only; only the explicit download action starts the review SLA.
+exports.preview = async (req, res) => {
+  try {
+    const row = await authorizedUpload(req);
+    const spaces = require('../services/spacesStorage');
+    const key = row.storageKey?.startsWith('spaces:') ? spaces.rawKey(row.storageKey)
+      : spaces.managedUrl(row.url) ? new URL(row.url).searchParams.get('key') : null;
+    if (!key || !spaces.validKey(key)) return res.status(409).json({ error: 'Preview is unavailable for this archived file. You can still download the original Excel.' });
+    const object = await spaces.get(key);
+    if (object.ContentLength > 15 * 1024 * 1024) return res.status(413).json({ error: 'This file is too large for an inline preview.' });
+    const buffer = Buffer.from(await object.Body.transformToByteArray());
+    if (buffer.length > 15 * 1024 * 1024) return res.status(413).json({ error: 'This file is too large for an inline preview.' });
+    res.set('Cache-Control', 'no-store');
+    res.type('application/octet-stream').send(buffer);
+  } catch (error) { respondError(res, error); }
+};

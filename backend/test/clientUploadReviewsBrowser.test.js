@@ -19,7 +19,7 @@ test('initial receipt, partial tasks, revised checklist and client history work 
   const initial=await page.evaluate(()=>window.payload);assert.equal(initial.status,'partial');assert.equal(initial.tasks.length,3);
   const tasks=initial.tasks.map((task,index)=>({...task,id:`old-${index}`,done:false}));
   const revised={...first,revision:3,status:'resubmitted',tasks,rounds:[{id:'round1',tasks,remarks:initial.remarks,by:{name:'Account reviewer'},status:'partial'}],history:[]};
-  await show(revised);assert.equal(await page.$('fieldset'),null);
+  await show(revised);assert.ok(await page.$('input[value=raw]'));
   await page.click('.ur-tasks input[type=checkbox]');const boxes=await page.$$('.ur-tasks input[type=checkbox]');await boxes[2].click();
   assert.equal(await page.$$eval('.ur-tasks input[type=checkbox]:checked',els=>els.length),2);
   assert.ok(await page.$eval('.ur-tasks .is-done label span',el=>getComputedStyle(el).textDecorationLine.includes('line-through')));

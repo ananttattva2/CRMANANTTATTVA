@@ -29,15 +29,34 @@ test('failed client email remains saved and gets a delayed retry instead of losi
  const now=new Date('2026-12-02T05:00:00Z');await deliverRound('review1','round1',now);
  assert.equal(updates[0].$set['rounds.$.emailStatus'],'failed');assert.equal(updates[0].$set['rounds.$.emailLease'].toISOString(),'2026-12-02T06:00:00.000Z');
 });
-test('review reminders are leased, stop for submitted reviews, and repeat after seven working days',async t=>{
- mailFixture(t);const now=new Date('2026-12-15T06:00:00Z');
- const due={_id:'review1',revision:2,latestUpload:'upload1',reminderAt:now,downloadedBy:{id:'staff',email:'reviewer@example.test'}};
- const updates=[];let scan=0,claims=0;
- t.mock.method(Review,'find',filter=>{if(!scan++)assert.equal(filter.status,'in_review');return {limit:()=>({lean:async()=>scan===1?[due]:[]})};});
- t.mock.method(Review,'findOneAndUpdate',(filter,update)=>{assert.equal(filter.revision,2);assert.equal(filter.status,'in_review');assert.ok(update.$set.reminderLease);return{lean:async()=>claims++?null:due};});
- t.mock.method(Review,'updateOne',async(filter,update)=>updates.push({filter,update}));
+test('review deadlines progress through grace, the actual manager and Admin/Super Admin until Complete',async t=>{
+ mailFixture(t);
+ const query = value => ({select(){return this;},lean:async()=>value});
+ t.mock.method(User,'findOne',filter=>query(filter.email?{email:'reviewer@example.test',managerId:'manager1'}:{email:'manager@example.test'}));
+ t.mock.method(User,'find',()=>query([{email:'admin@example.test'},{email:'super@example.test'}]));
+ t.mock.method(Review,'updateMany',async()=>({modifiedCount:0}));
+ let due={_id:'review1',revision:2,status:'raw',escalationStage:'review',latestUpload:'upload1',reminderAt:new Date('2026-12-11T06:00:00Z'),downloadedBy:{id:'staff',email:'reviewer@example.test'}};
+ let scan=0;
+ t.mock.method(Review,'find',filter=>{const rows=scan++%2===0?[structuredClone(due)]:[];if(rows.length){assert.deepEqual(filter.status,{$nin:['complete']});assert.equal(filter.downloadedAt.$ne,null);}return{limit:()=>({lean:async()=>rows})};});
+ t.mock.method(Review,'findOneAndUpdate',(filter,update)=>{assert.equal(filter.revision,2);assert.deepEqual(filter.status,{$nin:['complete']});return{lean:async()=>structuredClone(due)};});
+ const writes=[];t.mock.method(Review,'updateOne',async(filter,update)=>{writes.push(update);Object.assign(due,update.$set);});
  const sent=[];t.mock.method(mailer,'sendMail',async(...args)=>sent.push(args));
- const result=await runClientUploadReviewReminders(now);
- assert.equal(result.remindersSent,1);assert.equal(sent[0][0],'reviewer@example.test');assert.equal(updates[0].update.$set.reminderAt.toISOString(),'2026-12-24T06:00:00.000Z');
- assert.equal(updates[0].filter.revision,2);
+ for(const day of ['2026-12-11','2026-12-13','2026-12-15'])assert.equal((await runClientUploadReviewReminders(new Date(day+'T06:00:00Z'))).remindersSent,1);
+ assert.deepEqual(sent.map(args=>[args[0],args[3].cc]),[
+  ['reviewer@example.test',[]],['manager@example.test',['reviewer@example.test']],['admin@example.test',['super@example.test','manager@example.test','reviewer@example.test']]
+ ]);
+ assert.equal(writes[0].$set.reminderAt.toISOString(),'2026-12-13T06:00:00.000Z');assert.equal(writes[1].$set.reminderAt.toISOString(),'2026-12-15T06:00:00.000Z');
+ assert.equal(due.reminderAt,null);assert.equal(due.escalationStage,'admin');
+});
+
+test('deferred or failed escalation email retains the current stage for retry',async t=>{
+ mailFixture(t);t.mock.method(User,'findOne',()=>({select:()=>({lean:async()=>null})}));
+ t.mock.method(Review,'updateMany',async()=>({modifiedCount:0}));
+ const item={_id:'review1',revision:1,status:'partial',latestUpload:'upload1',escalationStage:'review',reminderAt:new Date('2026-12-11'),downloadedBy:{email:'reviewer@example.test'}};
+ let scan=0;t.mock.method(Review,'find',()=>({limit:()=>({lean:async()=>scan++%2===0?[item]:[]})}));
+ t.mock.method(Review,'findOneAndUpdate',()=>({lean:async()=>item}));
+ const writes=[];t.mock.method(Review,'updateOne',async(filter,update)=>writes.push(update));
+ t.mock.method(mailer,'sendMail',async()=>({skipped:true}));
+ const result=await runClientUploadReviewReminders(new Date('2026-12-11T06:00:00Z'));
+ assert.equal(result.remindersSent,0);assert.equal(writes[0].$set.reminderLease.toISOString(),'2026-12-11T07:00:00.000Z');assert.equal(writes[0].$set.escalationStage,undefined);
 });

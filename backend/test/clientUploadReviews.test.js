@@ -53,16 +53,16 @@ test('three old points plus three new points retain all six, resolved points and
 test('invalid status, missing remarks, unknown task ids and empty Partial cannot be submitted', () => {
  for (const body of [{status:'bad',remarks:'a'},{status:'complete',remarks:''},{status:'partial',remarks:'a',tasks:[]},{status:'partial',remarks:'a',tasks:[{id:'foreign',done:true}]}]) assert.throws(()=>prepareReview({tasks:[]},body,user));
 });
-test('download starts 7 working days once, revised uploads preserve tasks, and completion stops reminders', async t => {
+test('download starts 7 calendar days once, revised uploads preserve tasks, and completion stops reminders', async t => {
  const state = memory(t), first = upload('one','2026-12-04T05:00:00Z');state.uploads.push(first);
  await registerUpload(first);
  let review = await recordDownload(first,user,new Date('2026-12-04T06:00:00Z'));
- assert.equal(new Date(review.reminderAt).toISOString(),'2026-12-15T06:00:00.000Z');
+ assert.equal(new Date(review.reminderAt).toISOString(),'2026-12-11T06:00:00.000Z');
  const firstRevision = review.revision;
  review = await recordDownload(first,user,new Date('2026-12-07T06:00:00Z'));
- assert.equal(review.revision,firstRevision);assert.equal(new Date(review.reminderAt).toISOString(),'2026-12-15T06:00:00.000Z');
+ assert.equal(review.revision,firstRevision);assert.equal(new Date(review.reminderAt).toISOString(),'2026-12-11T06:00:00.000Z');
  review = await submitReview(first,{revision:review.revision,status:'partial',remarks:'Please correct',tasks:[{text:'Material wrong'},{text:'Missing invoice'}]},user);
- assert.equal(review.status,'partial');assert.equal(review.reminderAt,null);
+ assert.equal(review.status,'partial');assert.equal(new Date(review.reminderAt).toISOString(),'2026-12-11T06:00:00.000Z');
  const second = upload('two','2026-12-08T05:00:00Z');state.uploads.push(second);await registerUpload(second);
  review = await recordDownload(second,user,new Date('2026-12-08T06:00:00Z'));
  assert.equal(review.tasks.length,2);assert.equal(review.rounds.length,1);assert.equal(review.status,'in_review');
@@ -78,4 +78,29 @@ test('newly uploaded data after completion reopens review without discarding the
  await submitReview(first,{revision:0,status:'complete',remarks:'Complete'},user);
  const second=upload('two','2026-12-02');state.uploads.push(second);const next=await registerUpload(second);
  assert.equal(next.status,'resubmitted');assert.equal(next.rounds.length,1);assert.equal(next.completedAt,null);assert.equal(next.downloadedAt,null);
+});
+
+
+test('Raw data is a persistent review status, keeps pending tasks and does not stop or reset the deadline', async t => {
+ const state=memory(t), row=upload('raw','2026-12-04T05:00:00Z'); state.uploads.push(row);
+ let review=await recordDownload(row,user,new Date('2026-12-04T06:00:00Z'));
+ const deadline=review.reminderAt;
+ review=await submitReview(row,{revision:review.revision,status:'raw',remarks:'Headers do not match; SPOC will verify',tasks:[]},user);
+ assert.equal(review.status,'raw');assert.equal(+new Date(review.reminderAt),+new Date(deadline));assert.equal(review.completedAt,null);
+ assert.equal(review.rounds[0].status,'raw');assert.equal(review.history.at(-1).type,'raw_data');
+ const again=await recordDownload(row,user,new Date('2026-12-09T06:00:00Z'));
+ assert.equal(again.status,'raw');assert.equal(+new Date(again.reminderAt),+new Date(deadline));
+ review=await submitReview(row,{revision:again.revision,status:'complete',remarks:'Verified and completed',tasks:[]},user);
+ assert.equal(review.status,'complete');assert.equal(review.reminderAt,null);
+});
+
+
+test('reopening a completed review as Raw data waits for a new first download', async t => {
+ const state=memory(t), row=upload('reopened','2026-12-04T05:00:00Z');state.uploads.push(row);
+ let review=await recordDownload(row,user,new Date('2026-12-04T06:00:00Z'));
+ review=await submitReview(row,{revision:review.revision,status:'complete',remarks:'Verified'},user);
+ review=await submitReview(row,{revision:review.revision,status:'raw',remarks:'Reopened for additional review'},user);
+ assert.equal(review.reminderAt,null);assert.equal(review.downloadedAt,null);
+ review=await recordDownload(row,user,new Date('2026-12-10T06:00:00Z'));
+ assert.equal(new Date(review.reminderAt).toISOString(),'2026-12-17T06:00:00.000Z');assert.equal(review.status,'raw');
 });
