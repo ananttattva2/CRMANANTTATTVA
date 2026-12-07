@@ -14,7 +14,6 @@ export const selectOptions = {
   }),
   annualReturnYears: buildAnnualReturnYearOptions(),
   states: indiaStates,
-  cities: ['Ahmedabad', 'Surat', 'Mumbai', 'Pune', 'Bengaluru', 'Delhi', 'Jaipur', 'Noida', 'Gurugram', 'Chennai', 'Hyderabad'],
   cpcbStatus: ['Not Started', 'Applied', 'Under Review', 'Approved', 'Rejected'],
   msmeStatus: ['Micro', 'Small', 'Medium', 'Not Applicable'],
   msmeActivity: ['Manufacturing', 'Service', 'Trading']

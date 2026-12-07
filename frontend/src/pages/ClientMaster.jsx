@@ -2100,7 +2100,11 @@ export default function ClientMaster() {
   }
 
   function setValue(section, field, value) {
-    setClient((current) => ({ ...current, [section]: { ...current[section], [field]: value } }));
+    setClient((current) => {
+      const addressStateChanged = field === 'state' && ['registeredAddress', 'communicationAddress'].includes(section)
+        && String(current[section]?.state || '').trim().toLowerCase() !== String(value || '').trim().toLowerCase();
+      return { ...current, [section]: { ...current[section], [field]: value, ...(addressStateChanged ? { city: '' } : {}) } };
+    });
   }
 
   function setRoot(field, value) {

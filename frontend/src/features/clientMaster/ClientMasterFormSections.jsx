@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import productQuantity from '../../../../shared/productQuantity.cjs';
 const { splitProductQuantity, needsPieceWeight, formatMtPerYear } = productQuantity;
 import { Building2, CheckCircle2, ChevronDown, Copy, Eye, FileCheck2, FileText, MapPin, Pencil, Plus, Smartphone, Trash2, Upload, UserRound, UsersRound } from 'lucide-react';
 import SearchableSelect from '../../components/form/SearchableSelect';
 import PremiumDatePicker from '../../components/form/PremiumDatePicker';
 import { mediaUrl, uploadMedia, uploadMediaBatch } from '../../services/mediaUpload';
+import { fetchIndiaStateCities } from '../../services/countriesNow';
+import { indiaStates, localCitiesForIndiaState } from '../../utils/indiaStates.mjs';
 
 function AddressTab({ client, setValue, copyRegisteredAddress, selectOptions }) {
   return (
@@ -19,6 +21,21 @@ function AddressTab({ client, setValue, copyRegisteredAddress, selectOptions }) 
 
 function AddressPanel({ title, section, data, setValue, onCopy, selectOptions }) {
   const isRegistered = section === 'registeredAddress';
+  const savedState = String(data.state || '').trim();
+  const state = indiaStates.find((name) => name.toLowerCase() === savedState.toLowerCase()) || savedState;
+  const [cityResult, setCityResult] = useState(null);
+  useEffect(() => {
+    if (!state) return;
+    let active = true;
+    fetchIndiaStateCities(state).catch(() => []).then((cities) => {
+      if (active) setCityResult({ state, cities });
+    });
+    return () => { active = false; };
+  }, [state]);
+  const cityOptions = [...new Set([
+    ...localCitiesForIndiaState(state),
+    ...(cityResult?.state === state ? cityResult.cities : [])
+  ])].sort((a, b) => a.localeCompare(b));
   return (
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_12px_34px_rgba(15,76,66,0.07)]">
       <header className={`flex flex-wrap items-center justify-between gap-4 border-b px-5 py-4 ${isRegistered ? 'border-blue-100 bg-gradient-to-r from-blue-50 via-white to-cyan-50' : 'border-emerald-100 bg-gradient-to-r from-emerald-50 via-white to-teal-50'}`}>
@@ -30,7 +47,7 @@ function AddressPanel({ title, section, data, setValue, onCopy, selectOptions })
         <Field label="Address Line 2"><input className="form-input" value={data.address2 || ''} onChange={(event) => setValue(section, 'address2', event.target.value)} placeholder="Building, floor or landmark" /></Field>
         <Field label="Address Line 3"><input className="form-input" value={data.address3 || ''} onChange={(event) => setValue(section, 'address3', event.target.value)} placeholder="Area or locality" /></Field>
         <SelectLike required label="State" value={data.state || ''} options={selectOptions.states} onChange={(value) => setValue(section, 'state', value)} />
-        <SelectLike required label="City" value={data.city || ''} options={selectOptions.cities} placeholder={data.state ? 'Select or type city' : 'Select state first'} disabled={!data.state} onChange={(value) => setValue(section, 'city', value)} />
+        <SelectLike required label="City" value={data.city || ''} options={cityOptions} placeholder={state ? 'Select or type city' : 'Select state first'} disabled={!state} onChange={(value) => setValue(section, 'city', value)} />
         <Field required label="Pincode"><input className="form-input" inputMode="numeric" value={data.pincode || ''} onChange={(event) => setValue(section, 'pincode', event.target.value)} placeholder="Enter 6-digit pincode" /></Field>
         <div className="flex items-end"><div className="flex min-h-[50px] w-full items-center gap-2 rounded-xl border border-emerald-100 bg-emerald-50 px-4 text-xs font-black text-emerald-800"><CheckCircle2 className="h-4 w-4" /> Required fields count toward completion progress.</div></div>
       </div>
