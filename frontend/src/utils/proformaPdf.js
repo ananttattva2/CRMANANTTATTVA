@@ -27,6 +27,20 @@ const small = ['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine'
 function words(n) { n = Math.floor(n); if (!n) return 'Zero'; if(n<20)return small[n]; if(n<100)return ['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'][Math.floor(n/10)]+(n%10?' '+words(n%10):''); for(const [v,t] of [[10000000,'Crore'],[100000,'Lakh'],[1000,'Thousand'],[100,'Hundred']])if(n>=v)return words(n/v)+' '+t+(n%v?' '+words(n%v):''); return '' }
 const currencyWords = n => words(n)+(Math.round((n%1)*100)?' and '+words(Math.round((n%1)*100))+' Paise':'')+' Only'
 const itemMultiplier = item => String(item.businessCategory || '').toLowerCase().replace(/[^a-z0-9]/g, '') === 'eprcredit' ? 1 : (Number(item.unit) || 1)
+function formatBuyerAddress(lead) {
+  const addressLines = [lead.addressLine1, lead.addressLine2, lead.addressLine3]
+    .map((line) => String(line ?? '').trim()).filter(Boolean)
+  const city = String(lead.city ?? '').trim()
+    .replace(/\b\p{L}(?:[ \t]+\p{L}){2,}\b/gu, (letters) => letters.replace(/[ \t]/g, ''))
+  const pinCode = String(lead.pinCode ?? '').trim().replace(/\s+/g, '')
+  const normalize = (value) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  const address = ` ${normalize(addressLines.join(' '))} `
+  const locality = [city, pinCode]
+    .filter((value) => value && !address.includes(` ${normalize(value)} `)).join(' ')
+
+  return [...addressLines, locality].filter(Boolean).join('\n')
+}
+
 export function buildInvoicePdf(row) {
   const pdf = new jsPDF({ unit: 'pt', format: 'a4' })
   const details = { ...Object.fromEntries(invoiceFields.map(([key, , value]) => [key, value || ''])), ...(row.invoiceDetails || {}) }
@@ -62,7 +76,7 @@ export function buildInvoicePdf(row) {
     text(label, x + 3, y + 8, { size: 7 })
     fitted(value, x + 3, y + 10, w - 6, h - 12, 'bold')
   }
-  const buyerAddress = [lead.addressLine1, lead.addressLine2, lead.addressLine3, [lead.city, lead.pinCode].filter(Boolean).join(' ')].filter(Boolean).join('\n')
+  const buyerAddress = formatBuyerAddress(lead)
   const gstCode = String(lead.gstNumber || '').trim().slice(0, 2)
   const intraState = gstCode === '27'
   const buyerState = [lead.state, /^\d{2}$/.test(gstCode) && 'Code : ' + gstCode].filter(Boolean).join(', ')

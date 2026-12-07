@@ -33,6 +33,17 @@ test('proforma reference layout fits one page, calculates totals and omits scope
   assert.ok(build({ ...sample, poNumber: 'AT/26-27/525' }).output().includes('AT/26-27/525'));
   assert.ok(build({ ...sample, poYearRows: [{ poNumber: 'AT/26-27/525' }] }).output().includes('AT/26-27/525'));
 });
+test('proforma shows the city and PIN once per address and supplies missing values', async () => {
+  const build = await renderer();
+  const leadDetails = { ...sample.leadDetails, city: 'G u n t u r', pinCode: '5 2 2 3 3 0' };
+  for (const addressLine1 of ['Duggirala, Guntur, Andhra Pradesh - 522330', 'Duggirala, Guntur', 'Duggirala']) {
+    const content = build({ ...sample, leadDetails: { ...leadDetails, addressLine1 } }).output();
+    assert.equal(content.match(/Guntur/g)?.length, 2);
+    assert.equal(content.match(/522330/g)?.length, 2);
+    assert.doesNotMatch(content, /G u n t u r|5 2 2 3 3 0/);
+  }
+});
+
 test('proforma supports multiple rows, combined prices and long invoice continuation', async () => {
   const build = await renderer();
   assert.equal(build({ ...sample, items: [sample.items[0], sample.items[0]] }).getNumberOfPages(), 1);
