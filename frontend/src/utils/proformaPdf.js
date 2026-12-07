@@ -39,8 +39,12 @@ function formatBuyerAddress(lead) {
   const address = ` ${normalize(addressLines.join(' '))} `
   const contains = (value) => Boolean(value && address.includes(` ${normalize(value)} `))
   const hasPinCode = contains(pinCode)
-  // Keep the supplied address when a corrupt city would add a second locality line.
-  const locality = [!contains(city) && !(malformedCity && hasPinCode) && city, !hasPinCode && pinCode]
+  const cityName = normalize(city)
+  // When the PIN agrees, prefer the city in the address over a one-letter typo.
+  const cityTypo = hasPinCode && /^\p{L}{5,}$/u.test(cityName) && address.trim().split(' ').some((word) =>
+    word.length === cityName.length && [...cityName].filter((letter, index) => letter !== word[index]).length === 1
+  )
+  const locality = [!contains(city) && !cityTypo && !(malformedCity && hasPinCode) && city, !hasPinCode && pinCode]
     .filter(Boolean).join(' ')
 
   return [...addressLines, locality].filter(Boolean).join('\n')
