@@ -28,23 +28,34 @@ function words(n) { n = Math.floor(n); if (!n) return 'Zero'; if(n<20)return sma
 const currencyWords = n => words(n)+(Math.round((n%1)*100)?' and '+words(Math.round((n%1)*100))+' Paise':'')+' Only'
 const itemMultiplier = item => String(item.businessCategory || '').toLowerCase().replace(/[^a-z0-9]/g, '') === 'eprcredit' ? 1 : (Number(item.unit) || 1)
 function formatBuyerAddress(lead) {
+  const normalize = (value) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  const compactCity = (value) => value.replace(/\p{Cc}/gu, ' ').trim()
+    .replace(/\b\p{L}(?:[ \t]+\p{L}){2,}\b/gu, (letters) => letters.replace(/[ \t]/g, ''))
+  const contains = (address, value) => Boolean(value && ` ${address} `.includes(` ${normalize(value)} `))
+  const hasCityTypo = (address, city) => /^\p{L}{5,}$/u.test(city) && address.split(' ').some((word) =>
+    word.length === city.length && city.split('').filter((letter, index) => letter !== word[index]).length === 1
+  )
   const addressLines = [lead.addressLine1, lead.addressLine2, lead.addressLine3]
-    .map((line) => String(line ?? '').trim()).filter(Boolean)
+    .flatMap((value) => String(value ?? '').split(/\r?\n/))
+    .map((line) => line.trim()).filter(Boolean)
+    .filter((line, index, lines) => {
+      const localityLine = line.match(/^([\p{L}\p{Cc} \t]+?)\s+(\d(?:[ \t]*\d){5})$/u)
+      if (!localityLine) return true
+      const [, city, pin] = localityLine
+      const previousAddress = normalize(lines.slice(0, index).join(' '))
+      const locality = normalize(compactCity(city))
+      return !(contains(previousAddress, pin.replace(/\s+/g, '')) &&
+        (contains(previousAddress, locality) || hasCityTypo(previousAddress, locality)))
+    })
   const rawCity = String(lead.city ?? '').trim()
   const malformedCity = /\p{Cc}/u.test(rawCity.replace(/\s/g, ''))
-  const city = rawCity.replace(/\p{Cc}/gu, ' ').trim()
-    .replace(/\b\p{L}(?:[ \t]+\p{L}){2,}\b/gu, (letters) => letters.replace(/[ \t]/g, ''))
+  const city = compactCity(rawCity)
   const pinCode = String(lead.pinCode ?? '').trim().replace(/\s+/g, '')
-  const normalize = (value) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-  const address = ` ${normalize(addressLines.join(' '))} `
-  const contains = (value) => Boolean(value && address.includes(` ${normalize(value)} `))
-  const hasPinCode = contains(pinCode)
-  const cityName = normalize(city)
+  const address = normalize(addressLines.join(' '))
+  const hasPinCode = contains(address, pinCode)
   // When the PIN agrees, prefer the city in the address over a one-letter typo.
-  const cityTypo = hasPinCode && /^\p{L}{5,}$/u.test(cityName) && address.trim().split(' ').some((word) =>
-    word.length === cityName.length && [...cityName].filter((letter, index) => letter !== word[index]).length === 1
-  )
-  const locality = [!contains(city) && !cityTypo && !(malformedCity && hasPinCode) && city, !hasPinCode && pinCode]
+  const cityTypo = hasPinCode && hasCityTypo(address, normalize(city))
+  const locality = [!contains(address, city) && !cityTypo && !(malformedCity && hasPinCode) && city, !hasPinCode && pinCode]
     .filter(Boolean).join(' ')
 
   return [...addressLines, locality].filter(Boolean).join('\n')

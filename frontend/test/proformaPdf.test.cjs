@@ -62,6 +62,23 @@ test('proforma uses Guntur from the address when the city field is malformed or 
   }
 });
 
+test('proforma removes a repeated city and PIN stored inside the address itself', async () => {
+  const build = await renderer();
+  for (const city of ['G u n t u r', 'G u n t k r']) {
+    const content = build({
+      ...sample,
+      leadDetails: {
+        ...sample.leadDetails,
+        addressLine1: 'MANCHIKALAPUDI ROAD, DUGGIRALA, Guntur,',
+        addressLine2: `Andhra Pradesh - 522330, India State Code: 37\n${city}  5 2 2 3 3 0`
+      }
+    }).output();
+    assert.equal(content.match(/Guntur/g)?.length, 2);
+    assert.equal(content.match(/522330/g)?.length, 2);
+    assert.doesNotMatch(content, /G u n t [ku] r|5 2 2 3 3 0/);
+  }
+});
+
 test('proforma supports multiple rows, combined prices and long invoice continuation', async () => {
   const build = await renderer();
   assert.equal(build({ ...sample, items: [sample.items[0], sample.items[0]] }).getNumberOfPages(), 1);
