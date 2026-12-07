@@ -44,6 +44,22 @@ test('proforma shows the city and PIN once per address and supplies missing valu
   }
 });
 
+test('proforma omits a corrupt city field when the address already includes the PIN', async () => {
+  const build = await renderer();
+  const content = build({
+    ...sample,
+    leadDetails: {
+      ...sample.leadDetails,
+      addressLine1: 'MANCHIKALAPUDI ROAD, DUGGIRALA, Guntur,',
+      addressLine2: 'Andhra Pradesh - 522330, India State Code: 37',
+      city: 'Gunt\u0001kr',
+      pinCode: '522330'
+    }
+  }).output();
+  assert.equal(content.match(/Guntur/g)?.length, 2);
+  assert.doesNotMatch(content, /Gunt[\u0001 ]kr/);
+});
+
 test('proforma supports multiple rows, combined prices and long invoice continuation', async () => {
   const build = await renderer();
   assert.equal(build({ ...sample, items: [sample.items[0], sample.items[0]] }).getNumberOfPages(), 1);

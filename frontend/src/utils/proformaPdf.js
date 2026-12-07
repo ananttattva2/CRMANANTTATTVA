@@ -30,13 +30,18 @@ const itemMultiplier = item => String(item.businessCategory || '').toLowerCase()
 function formatBuyerAddress(lead) {
   const addressLines = [lead.addressLine1, lead.addressLine2, lead.addressLine3]
     .map((line) => String(line ?? '').trim()).filter(Boolean)
-  const city = String(lead.city ?? '').trim()
+  const rawCity = String(lead.city ?? '').trim()
+  const malformedCity = /\p{Cc}/u.test(rawCity.replace(/\s/g, ''))
+  const city = rawCity.replace(/\p{Cc}/gu, ' ').trim()
     .replace(/\b\p{L}(?:[ \t]+\p{L}){2,}\b/gu, (letters) => letters.replace(/[ \t]/g, ''))
   const pinCode = String(lead.pinCode ?? '').trim().replace(/\s+/g, '')
   const normalize = (value) => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
   const address = ` ${normalize(addressLines.join(' '))} `
-  const locality = [city, pinCode]
-    .filter((value) => value && !address.includes(` ${normalize(value)} `)).join(' ')
+  const contains = (value) => Boolean(value && address.includes(` ${normalize(value)} `))
+  const hasPinCode = contains(pinCode)
+  // Keep the supplied address when a corrupt city would add a second locality line.
+  const locality = [!contains(city) && !(malformedCity && hasPinCode) && city, !hasPinCode && pinCode]
+    .filter(Boolean).join(' ')
 
   return [...addressLines, locality].filter(Boolean).join('\n')
 }
