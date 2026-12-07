@@ -13,6 +13,7 @@ const {
   validateDecision,
   readyModule,
   sourceRevision,
+  sectionsFingerprint,
   workflowState
 } = require('../services/arCompliance');
 const {
@@ -28,6 +29,20 @@ const readyFilter = {
   'baseUpload.importStatus': 'Imported',
   'portalUpload.importStatus': 'Imported'
 };
+const importRowProjection = '-original -createdBy -createdAt -updatedAt -__v -uploadId';
+const importRowSort = { source: 1, rowNumber: 1, _id: 1 };
+const reviewKey = (clientId, year) => `${clientId}:${year}`;
+async function importRowsByReview(model, filters) {
+  const grouped = new Map();
+  if (!filters.length) return grouped;
+  const rows = await model.find({ $or: filters }).select(importRowProjection).sort(importRowSort).lean();
+  for (const { clientId, financialYear, ...row } of rows) {
+    const key = reviewKey(clientId, financialYear);
+    if (!grouped.has(key)) grouped.set(key, []);
+    grouped.get(key).push(row);
+  }
+  return grouped;
+}
 async function clientScope(user) {
   return userHasAnyRole(user, ['admin', 'superadmin', 'compliance']) ? {} : require('./clientController').clientAccessFilter(user);
 }
@@ -80,15 +95,11 @@ async function source(req) {
     clientId: client._id,
     financialYear
   };
-  const [purchase, sales, purchaseRows, salesRows] = await Promise.all([PurchaseData.findOne(filter).lean(), SalesData.findOne(filter).lean(), PurchaseRows.find(filter).select('-original -createdBy -createdAt -updatedAt -__v -clientId -financialYear -uploadId').sort({
-    source: 1,
-    rowNumber: 1,
-    _id: 1
-  }).lean(), SalesRows.find(filter).select('-original -createdBy -createdAt -updatedAt -__v -clientId -financialYear -uploadId').sort({
-    source: 1,
-    rowNumber: 1,
-    _id: 1
-  }).lean()]);
+  const [purchase, sales, purchaseRows, salesRows] = await Promise.all([
+    PurchaseData.findOne(filter).lean(), SalesData.findOne(filter).lean(),
+    PurchaseRows.find(filter).select(`${importRowProjection} -clientId -financialYear`).sort(importRowSort).lean(),
+    SalesRows.find(filter).select(`${importRowProjection} -clientId -financialYear`).sort(importRowSort).lean()
+  ]);
   const filing = Object.entries(filings).find(([key]) => yearKey(key) === financialYear)?.[1];
   const inputs = {
     draft: filing?.draft || {},
@@ -117,7 +128,7 @@ async function load(req) {
     financialYear: data.financialYear
   }).lean() : null;
   const saved = review || {};
-  const fingerprint = reviewState(data.sections, saved).sourceFingerprint;
+  const fingerprint = sectionsFingerprint(data.sections);
   const workflow = workflowState(saved, fingerprint);
   const reviewStage = actorStage(req.user, workflow);
   const canReview = reviewStage === 'manager' ? workflow.stage.startsWith('MANAGER') : ['COMPLIANCE_REVIEW', 'COMPLETED'].includes(workflow.stage);
@@ -191,6 +202,11 @@ exports.list = wrap(async (req, res) => {
       $in: ids
     }
   }).populate('decidedBy', 'name email').populate('managerDecidedBy', 'name email').lean()]);
+  const reviewedFilters = reviews.filter(review => review.managerSourceFingerprint && ['APPROVED', 'REJECTED'].includes(review.managerStatus))
+    .map(review => ({ clientId: review.client, financialYear: review.financialYear }));
+  const [purchaseRows, salesRows] = await Promise.all([
+    importRowsByReview(PurchaseRows, reviewedFilters), importRowsByReview(SalesRows, reviewedFilters)
+  ]);
   const rows = clients.flatMap(client => {
     const same = id => String(id) === String(client._id);
     const ownPurchase = purchases.filter(row => same(row.clientId) && readyModule(row));
@@ -200,16 +216,15 @@ exports.list = wrap(async (req, res) => {
     return [...years].filter(Boolean).sort().reverse().map(financialYear => {
       const review = reviews.find(row => same(row.client) && row.financialYear === financialYear) || {};
       const filing = Object.entries(filings).find(([year]) => yearKey(year) === financialYear)?.[1];
-      const revision = sourceRevision({
+      const key = reviewKey(client._id, financialYear);
+      const fingerprint = review.managerSourceFingerprint ? sectionsFingerprint(buildSections({
         draft: filing?.draft || {},
         purchase: ownPurchase.find(row => yearKey(row.financialYear) === financialYear),
-        sales: ownSales.find(row => yearKey(row.financialYear) === financialYear)
-      });
-      const workflow = workflowState({
-        ...review,
-        managerSourceFingerprint: review.managerSourceRevision,
-        sourceFingerprint: review.sourceRevision
-      }, revision);
+        sales: ownSales.find(row => yearKey(row.financialYear) === financialYear),
+        purchaseRows: purchaseRows.get(key),
+        salesRows: salesRows.get(key)
+      })) : null;
+      const workflow = workflowState(review, fingerprint);
       const manager = workflow.stage.startsWith('MANAGER');
       return {
         dataModules: [ownPurchase.some(row => yearKey(row.financialYear) === financialYear) && 'purchase', ownSales.some(row => yearKey(row.financialYear) === financialYear) && 'sales'].filter(Boolean),

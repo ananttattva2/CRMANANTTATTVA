@@ -142,9 +142,12 @@ function buildSections({
     })
   }));
 }
+function sectionsFingerprint(sections) {
+  return hash(sections.map(section => [section.key, section.fields.map(field => field.fingerprint)]));
+}
 function reviewState(sections, review = {}, reviewStage = 'compliance') {
   const saved = new Map((reviewStage === 'manager' ? review.managerFields || [] : review.fields || []).map(field => [field.key, field]));
-  const sourceFingerprint = hash(sections.map(section => [section.key, section.fields.map(field => field.fingerprint)]));
+  const sourceFingerprint = sectionsFingerprint(sections);
   const enriched = sections.map(section => ({
     ...section,
     fields: section.fields.map(field => {
@@ -184,7 +187,7 @@ function validateDecision(decision, remarks, state, reviewStage = 'compliance') 
   return '';
 }
 function workflowState(review, fingerprint) {
-  const managerCurrent = review.managerSourceFingerprint === fingerprint;
+  const managerCurrent = Boolean(fingerprint) && review.managerSourceFingerprint === fingerprint;
   if (!managerCurrent || !['APPROVED', 'REJECTED'].includes(review.managerStatus)) return {
     stage: 'MANAGER_REVIEW',
     stageLabel: 'Manager Review',
@@ -212,5 +215,6 @@ module.exports = {
   validateDecision,
   readyModule,
   sourceRevision,
+  sectionsFingerprint,
   workflowState
 };

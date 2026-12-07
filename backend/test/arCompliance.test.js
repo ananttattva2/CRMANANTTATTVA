@@ -145,7 +145,7 @@ function fixture(t) {
     t.mock.method(model, 'findOne', () => q(value));
     t.mock.method(model, 'find', () => q(service.readyModule(value) ? [value] : []));
   }
-  t.mock.method(PR, 'find', () => q(data.purchaseRows));
+  t.mock.method(PR, 'find', filter => q(filter.$or ? data.purchaseRows.map(row => ({ clientId: id, financialYear: '2025-26', ...row })) : data.purchaseRows));
   t.mock.method(SR, 'find', () => q([]));
   t.mock.method(Review, 'findOne', () => q(state.review));
   t.mock.method(Review, 'find', () => q(state.review ? [state.review] : []));
@@ -433,7 +433,10 @@ test('changed source returns queue to Manager and blocks Compliance', async t =>
     managerFields: []
   };
   assert.equal((await call('list', compliance)).body.rows[0].stage, 'COMPLIANCE_REVIEW');
-  state.data.purchase.checklist[0].status = 'No';
+  state.data.purchase.dataVersion += 1;
+  assert.equal((await call('list', compliance)).body.rows[0].stage, 'COMPLIANCE_REVIEW');
+  assert.equal((await call('get', compliance)).body.canReview, true);
+  state.data.purchaseRows[0].quantity = 13;
   assert.equal((await call('list', compliance)).body.rows[0].stage, 'MANAGER_REVIEW');
   assert.equal((await call('get', compliance)).body.canReview, false);
 });
