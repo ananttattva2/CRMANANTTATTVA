@@ -186,9 +186,18 @@ function validateDecision(decision, remarks, state, reviewStage = 'compliance') 
   if (!state.progress.total) return 'No annual-return data is available for review.';
   return '';
 }
-function workflowState(review, fingerprint, revision) {
+function latestReviewUpload({ purchase, sales }) {
+  const uploads = [purchase, sales].filter(readyModule).flatMap(data => [data.baseUpload, data.portalUpload]);
+  if (!uploads.length) return null;
+  const times = uploads.map(upload => new Date(upload.uploadedAt || '').getTime());
+  return times.every(Number.isFinite) ? Math.max(...times) : null;
+}
+function workflowState(review, fingerprint, revision, latestUpload = null) {
+  const managerDecidedAt = new Date(review.managerDecidedAt || '').getTime();
+  // Existing decisions can cover the same submitted files even when tracker details change.
+  const sameSubmission = latestUpload !== null && latestUpload <= managerDecidedAt;
   const managerCurrent = Boolean(fingerprint && review.managerSourceFingerprint === fingerprint) ||
-    Boolean(revision && review.managerSourceRevision === revision);
+    Boolean(revision && review.managerSourceRevision === revision) || sameSubmission;
   if (!managerCurrent || !['APPROVED', 'REJECTED'].includes(review.managerStatus)) return {
     stage: 'MANAGER_REVIEW',
     stageLabel: 'Manager Review',
@@ -217,5 +226,6 @@ module.exports = {
   readyModule,
   sourceRevision,
   sectionsFingerprint,
+  latestReviewUpload,
   workflowState
 };

@@ -14,6 +14,7 @@ const {
   readyModule,
   sourceRevision,
   sectionsFingerprint,
+  latestReviewUpload,
   workflowState
 } = require('../services/arCompliance');
 const {
@@ -129,7 +130,7 @@ async function load(req) {
   }).lean() : null;
   const saved = review || {};
   const fingerprint = sectionsFingerprint(data.sections);
-  const workflow = workflowState(saved, fingerprint, data.revision);
+  const workflow = workflowState(saved, fingerprint, data.revision, latestReviewUpload(data.workflowRecords || {}));
   const reviewStage = actorStage(req.user, workflow);
   const canReview = reviewStage === 'manager' ? workflow.stage.startsWith('MANAGER') : ['COMPLIANCE_REVIEW', 'COMPLETED'].includes(workflow.stage);
   return {
@@ -226,7 +227,7 @@ exports.list = wrap(async (req, res) => {
       };
       const fingerprint = review.managerSourceFingerprint ? sectionsFingerprint(buildSections(inputs)) : null;
       const revision = review.managerSourceRevision ? sourceRevision(inputs) : null;
-      const workflow = workflowState(review, fingerprint, revision);
+      const workflow = workflowState(review, fingerprint, revision, latestReviewUpload(inputs));
       const manager = workflow.stage.startsWith('MANAGER');
       return {
         dataModules: [ownPurchase.some(row => yearKey(row.financialYear) === financialYear) && 'purchase', ownSales.some(row => yearKey(row.financialYear) === financialYear) && 'sales'].filter(Boolean),

@@ -467,6 +467,31 @@ test('a saved manager approval with a matching upload revision unlocks Complianc
   assert.equal((await call('get', compliance)).body.canReview, false);
 });
 
+test('a saved manager approval opens Compliance for the same uploaded files', async t => {
+  const state = fixture(t);
+  state.data.purchase.baseUpload.uploadedAt = new Date('2026-12-01T10:00:00Z');
+  state.data.purchase.portalUpload.uploadedAt = new Date('2026-12-01T11:00:00Z');
+  state.review = {
+    client: id,
+    financialYear: '2025-26',
+    managerStatus: 'APPROVED',
+    managerSourceFingerprint: 'previous-fingerprint',
+    managerSourceRevision: 'previous-revision',
+    managerDecidedAt: new Date('2026-12-02T10:00:00Z'),
+    updatedAt: new Date('2026-12-02T10:00:00Z')
+  };
+
+  const detail = (await call('get', compliance)).body;
+  assert.equal(detail.workflow.managerStatus, 'APPROVED');
+  assert.equal(detail.reviewStage, 'compliance');
+  assert.equal(detail.canReview, true);
+  assert.equal((await call('list', compliance)).body.rows[0].stage, 'COMPLIANCE_REVIEW');
+
+  state.data.purchase.portalUpload.uploadedAt = new Date('2026-12-03T10:00:00Z');
+  assert.equal((await call('get', compliance)).body.canReview, false);
+  assert.equal((await call('list', compliance)).body.rows[0].stage, 'MANAGER_REVIEW');
+});
+
 test('Compliance final approval persists after its own table reviews', async t => {
   const state = fixture(t),
     data = (await call('get')).body;
