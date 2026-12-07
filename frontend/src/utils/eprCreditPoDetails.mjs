@@ -3,8 +3,6 @@ export const SHARED_EPR_CREDIT_PO_FIELDS = [
   'poDate',
   'poEndDate',
   'poFinancialYear',
-  'annualReturnYear',
-  'registrationYear',
   'paymentTerm',
   'poFileUrl',
   'poFileName',

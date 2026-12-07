@@ -15,6 +15,21 @@ test('shared EPR Credit PO details update together while PO Amount remains servi
   assert.deepEqual(withAmount.map((row) => row.poAmount), ['100', '250']);
 });
 
+test('service years can be selected and cleared independently while PO Financial Year is shared', () => {
+  for (const field of ['annualReturnYear', 'registrationYear']) {
+    const rows = [{ [field]: '' }, { [field]: '' }, { [field]: '' }];
+    const first = updateEprCreditPoRows(rows, 0, { [field]: '2025-26', poFinancialYear: '2026-27' });
+    assert.deepEqual(first.map((row) => row[field]), ['2025-26', '', '']);
+    assert.deepEqual(first.map((row) => row.poFinancialYear), ['2026-27', '2026-27', '2026-27']);
+
+    const second = updateEprCreditPoRows(first, 1, { [field]: '2024-25' });
+    assert.deepEqual(second.map((row) => row[field]), ['2025-26', '2024-25', '']);
+
+    const cleared = updateEprCreditPoRows(second, 0, { [field]: '' });
+    assert.deepEqual(cleared.map((row) => row[field]), ['', '2024-25', '']);
+  }
+});
+
 test('service dropdown selections group PO rows against the matching service', () => {
   const services = [
     { assignedServiceId: 'service-1', servicesOffered: 'Category 1 – EOL' },
