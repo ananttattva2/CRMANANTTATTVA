@@ -1,3 +1,4 @@
+import { indiaStates } from '../../utils/indiaStates.mjs';
 import { buildAnnualReturnYearOptions } from './clientMaster.utils';
 
 export const selectOptions = {
@@ -12,7 +13,7 @@ export const selectOptions = {
     return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
   }),
   annualReturnYears: buildAnnualReturnYearOptions(),
-  states: ['Gujarat', 'Maharashtra', 'Karnataka', 'Delhi', 'Rajasthan', 'Uttar Pradesh', 'Haryana', 'Tamil Nadu', 'Telangana'],
+  states: indiaStates,
   cities: ['Ahmedabad', 'Surat', 'Mumbai', 'Pune', 'Bengaluru', 'Delhi', 'Jaipur', 'Noida', 'Gurugram', 'Chennai', 'Hyderabad'],
   cpcbStatus: ['Not Started', 'Applied', 'Under Review', 'Approved', 'Rejected'],
   msmeStatus: ['Micro', 'Small', 'Medium', 'Not Applicable'],
