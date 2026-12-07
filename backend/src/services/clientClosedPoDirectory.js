@@ -17,8 +17,9 @@ async function closedPoClientFilter(LeadModel = Lead, { requireStaff = false, le
   const leads = await LeadModel.find(leadFilter ? { $and: [closureFilter, leadFilter] } : closureFilter).select('assignedServiceId assignedTo assignedToText assignedToEmail assignedStaff assignedStaffText assignedStaffEmail assignments.assignedTo assignments.assignedToText assignments.assignedToEmail assignments.assignedStaff assignments.assignedStaffText assignments.assignedStaffEmail leadCode closedAt closedBy closedByText permanentClosedAt poStatus poApprovalStatus poYearRows.poNumber poYearRows.poFileUrl originalPoDetails serviceSelections.assignedServiceId serviceSelections.serviceAssignmentId serviceSelections.closedAt serviceSelections.closedBy serviceSelections.closedByText serviceSelections.poStatus serviceSelections.poApprovalStatus serviceSelections.poYearRows.poNumber serviceSelections.poYearRows.poFileUrl serviceSelections.originalPoDetails.poNumber assignments.assignedServiceId assignments.serviceAssignmentId assignments.closedAt assignments.closedBy assignments.closedByText assignments.permanentClosedAt assignments.poStatus assignments.poApprovalStatus assignments.poYearRows.poNumber assignments.poYearRows.poFileUrl assignments.poYearRows.poProofUrl assignments.originalPoDetails').lean();
   if (requireStaff) {
     return servicesClientFilter(leads.flatMap(lead => {
-      const services = serviceClosureRows(lead);
-      return services.filter(({ assignment }) => staffedPoClosure(assignment)).map(({ serviceId }) => ({ lead, serviceId, allowUnscoped: services.length === 1 }));
+      const services = serviceClosureRows(lead).filter(({ assignment }) => staffedPoClosure(assignment));
+      // Older company-level Client Masters have no service ID even on multi-service leads.
+      return services.map(({ serviceId }, index) => ({ lead, serviceId, allowUnscoped: index === 0 }));
     }));
   }
   const eligible = leads.filter(lead => serviceClosureSummary(lead).closedCount > 0);
