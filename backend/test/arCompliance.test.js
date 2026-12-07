@@ -440,6 +440,33 @@ test('changed source returns queue to Manager and blocks Compliance', async t =>
   assert.equal((await call('list', compliance)).body.rows[0].stage, 'MANAGER_REVIEW');
   assert.equal((await call('get', compliance)).body.canReview, false);
 });
+test('a saved manager approval with a matching upload revision unlocks Compliance after a fingerprint mismatch', async t => {
+  const state = fixture(t);
+  state.review = {
+    client: id,
+    financialYear: '2025-26',
+    managerStatus: 'APPROVED',
+    managerSourceFingerprint: 'previous-display-fingerprint',
+    managerSourceRevision: service.sourceRevision(state.data),
+    updatedAt: new Date()
+  };
+
+  const detail = (await call('get', compliance)).body;
+  assert.equal(detail.workflow.stage, 'COMPLIANCE_REVIEW');
+  assert.equal(detail.canReview, true);
+  assert.equal((await call('list', compliance)).body.rows[0].managerStatus, 'APPROVED');
+  const decision = await call('decide', compliance, {
+    reviewStage: 'compliance',
+    sourceFingerprint: detail.sourceFingerprint,
+    decision: 'APPROVED',
+    remarks: 'Compliance verified'
+  });
+  assert.equal(decision.body.workflow.stage, 'COMPLETED');
+
+  state.data.purchase.dataVersion += 1;
+  assert.equal((await call('get', compliance)).body.canReview, false);
+});
+
 test('Compliance final approval persists after its own table reviews', async t => {
   const state = fixture(t),
     data = (await call('get')).body;

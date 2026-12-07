@@ -129,7 +129,7 @@ async function load(req) {
   }).lean() : null;
   const saved = review || {};
   const fingerprint = sectionsFingerprint(data.sections);
-  const workflow = workflowState(saved, fingerprint);
+  const workflow = workflowState(saved, fingerprint, data.revision);
   const reviewStage = actorStage(req.user, workflow);
   const canReview = reviewStage === 'manager' ? workflow.stage.startsWith('MANAGER') : ['COMPLIANCE_REVIEW', 'COMPLETED'].includes(workflow.stage);
   return {
@@ -160,7 +160,7 @@ function publicPayload(data) {
     reviewStage: data.reviewStage,
     canReview: data.canReview,
     managerDecision: {
-      status: data.workflow.managerStatus,
+      status: data.review.managerStatus || data.workflow.managerStatus,
       remarks: data.review.managerFinalRemarks || '',
       by: data.review.managerDecidedByName || '-',
       at: data.review.managerDecidedAt || null
@@ -217,14 +217,16 @@ exports.list = wrap(async (req, res) => {
       const review = reviews.find(row => same(row.client) && row.financialYear === financialYear) || {};
       const filing = Object.entries(filings).find(([year]) => yearKey(year) === financialYear)?.[1];
       const key = reviewKey(client._id, financialYear);
-      const fingerprint = review.managerSourceFingerprint ? sectionsFingerprint(buildSections({
+      const inputs = {
         draft: filing?.draft || {},
         purchase: ownPurchase.find(row => yearKey(row.financialYear) === financialYear),
         sales: ownSales.find(row => yearKey(row.financialYear) === financialYear),
         purchaseRows: purchaseRows.get(key),
         salesRows: salesRows.get(key)
-      })) : null;
-      const workflow = workflowState(review, fingerprint);
+      };
+      const fingerprint = review.managerSourceFingerprint ? sectionsFingerprint(buildSections(inputs)) : null;
+      const revision = review.managerSourceRevision ? sourceRevision(inputs) : null;
+      const workflow = workflowState(review, fingerprint, revision);
       const manager = workflow.stage.startsWith('MANAGER');
       return {
         dataModules: [ownPurchase.some(row => yearKey(row.financialYear) === financialYear) && 'purchase', ownSales.some(row => yearKey(row.financialYear) === financialYear) && 'sales'].filter(Boolean),

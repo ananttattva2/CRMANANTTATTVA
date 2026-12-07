@@ -186,8 +186,9 @@ function validateDecision(decision, remarks, state, reviewStage = 'compliance') 
   if (!state.progress.total) return 'No annual-return data is available for review.';
   return '';
 }
-function workflowState(review, fingerprint) {
-  const managerCurrent = Boolean(fingerprint) && review.managerSourceFingerprint === fingerprint;
+function workflowState(review, fingerprint, revision) {
+  const managerCurrent = Boolean(fingerprint && review.managerSourceFingerprint === fingerprint) ||
+    Boolean(revision && review.managerSourceRevision === revision);
   if (!managerCurrent || !['APPROVED', 'REJECTED'].includes(review.managerStatus)) return {
     stage: 'MANAGER_REVIEW',
     stageLabel: 'Manager Review',
@@ -200,7 +201,7 @@ function workflowState(review, fingerprint) {
     managerStatus: 'REJECTED',
     complianceStatus: 'NOT_READY'
   };
-  const complianceCurrent = review.sourceFingerprint === fingerprint;
+  const complianceCurrent = Boolean(fingerprint && review.sourceFingerprint === fingerprint);
   const complete = complianceCurrent && ['APPROVED', 'PARTIALLY_APPROVED', 'REJECTED'].includes(review.status);
   return {
     stage: complete ? 'COMPLETED' : 'COMPLIANCE_REVIEW',
