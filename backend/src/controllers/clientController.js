@@ -1374,7 +1374,7 @@ exports.listClients = async (req, res) => {
     : 'createdAt';
   const sortOrder = String(req.query.sortOrder).toLowerCase() === 'asc' ? 1 : -1;
   const filters = [baseFilter];
-  if (search) {
+  if (search && req.query.directory !== 'true') {
     const expression = new RegExp(escapeSearchRegex(search.slice(0, 100)), 'i');
     filters.push({ $or: [
       { companyIdentity: expression }, { 'data.importMeta.uniqueId': expression },
