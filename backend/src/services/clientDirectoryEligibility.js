@@ -10,7 +10,7 @@ async function clientDirectoryEligibilityFilter({ search = '', baseFilter = {} }
     const expression = new RegExp(escaped, 'i');
     const companyWords = query.match(/[\p{L}\p{N}]+/gu) || [];
     const companyExpression = companyWords.length ? new RegExp(companyWords.join('[\\s.,()&/-]*'), 'i') : expression;
-    const companyFields = ['companyIdentity', 'data.importMeta.companyName', 'data.basic.clientLegalName', 'data.basic.tradeName', 'data.selectedLeadSnapshot.company'];
+    const companyFields = ['companyIdentity', 'data.importMeta.companyName', 'data.basic.clientLegalName', 'data.basic.tradeName', 'data.companyOverview.companyName', 'data.selectedLeadSnapshot.company'];
     const fields = ['data.importMeta.uniqueId','data.importMeta.leadNumber','data.registeredAddress.city','data.registeredAddress.state','data.registeredAddress.pincode','data.basic.eprCategory','data.basic.piboCategory','data.cpcb.status','data.otp.mobile','data.otp.personName','data.importMeta.createdBy','data.importMeta.createdByEmail'];
     const match = { $or: [...companyFields.map(field => ({ [field]: companyExpression })), ...fields.map(field => ({ [field]: expression }))] };
     const candidates = await Client.find({ $and: [baseFilter, match] })

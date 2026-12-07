@@ -32,3 +32,17 @@ test('Client Master and both Approval Center client paths share the directory el
   assert.equal(source.split("require('../services/clientDirectoryEligibility').clientDirectoryEligibilityFilter(").length - 1, 3);
   assert.match(directory, /closedPoClientFilter\(undefined, \{ requireStaff: true \}\)/);
 });
+
+test('directory includes the saved Client Master service ID for an eligible applicant and unit group', async () => {
+  const group = { applicantType: 'PIBO', subApplicantType: 'Importer', plantUnit: 'Unit 1' };
+  const lead = { _id: 'lead', serviceSelections: [
+    { ...group, assignedServiceId: 'company-record-service' },
+    { ...group, assignedServiceId: 'closed-po-service' },
+    { ...group, plantUnit: 'Unit 2', assignedServiceId: 'other-unit' }
+  ], assignments: [
+    { assignedServiceId: 'closed-po-service', closedAt: '2026-11-26', poStatus: 'received', assignedTo: 'manager', assignedStaff: 'staff' }
+  ] };
+  const model = { find: () => ({ select() { return this; }, lean: async () => [lead] }) };
+  const filter = await closedPoClientFilter(model, { requireStaff: true });
+  assert.deepEqual(filter.$or.map(branch => branch.$and[1].$or[0].assignedServiceId), ['company-record-service', 'closed-po-service']);
+});
