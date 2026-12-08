@@ -108,6 +108,9 @@ jobs:
       - name: Test client portal service workspaces
         run: node --test backend/test/specialClosureFinanceApproval.test.js backend/test/provisionalLeadClosureDeadline.test.js backend/test/portalPoAndQuotationRouting.test.js backend/test/clientPortalPoUpload.test.js backend/test/clientPortalExcelValidation.test.js backend/test/clientPortalTemplates.test.js backend/test/clientPortalWorkspaces.test.js backend/test/clientPortalWorkspacesBrowser.test.js backend/test/clientPortalUploadNotifications.test.js backend/test/clientPortalUploadStages.test.js backend/test/clientPortalApplicantTypes.test.js backend/test/clientPortalUploads.test.js backend/test/clientPortal.test.js backend/test/clientUploadReviews.test.js backend/test/clientUploadReviewNotifications.test.js backend/test/clientUploadReviewsBrowser.test.js backend/test/clientUploadPreview.test.js backend/test/clientUploadPreviewBrowser.test.js
 
+      - name: Test cold lead upload results
+        run: node --test backend/test/temporaryLeadCapture.test.js backend/test/temporaryLeads.test.js backend/test/temporaryLeadImportReportBrowser.test.js
+
       - name: Test Annual Return reconciliation and Finance quotation access
         run: node --test backend/test/annualReturnCategoryAliases.test.js backend/test/quotationSharedCompanyAccess.test.js
 
