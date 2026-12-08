@@ -135,6 +135,7 @@ exports.list = async (req, res) => {
   else if (mongoose.Types.ObjectId.isValid(allocationOwner)) filter.createdBy = allocationOwner;
   const accessFilter = await temporaryLeadAccessFilter(req.user);
   const scopedFilter = combineFilters(filter, accessFilter);
+  const ownerScope = combineFilters(accessFilter, allocationOwner === 'unassigned' ? { createdBy: null } : mongoose.Types.ObjectId.isValid(allocationOwner) ? { createdBy: allocationOwner } : {});
   if (req.query.view === 'review' && req.query.snapshot === 'true') {
     const rows = await TemporaryLead.find(scopedFilter)
       .select('tempLeadCode clientName status isActive createdAt createdBy createdByName createdByEmail followUpRemarks')
@@ -147,11 +148,11 @@ exports.list = async (req, res) => {
   const [rows, total, draftCount, convertedCount, closedCount, activeCount, inactiveCount] = await Promise.all([
     TemporaryLead.find(scopedFilter).populate('createdBy', 'name email').sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit).lean(),
     TemporaryLead.countDocuments(scopedFilter),
-    TemporaryLead.countDocuments(combineFilters({ status: 'DRAFT', pipelineClosedAt: null, isActive: { $ne: false } }, accessFilter)),
-    TemporaryLead.countDocuments(combineFilters({ status: 'CONVERTED', isActive: { $ne: false } }, accessFilter)),
-    TemporaryLead.countDocuments(combineFilters({ pipelineClosedAt: { $ne: null }, isActive: { $ne: false } }, accessFilter)),
-    TemporaryLead.countDocuments(combineFilters({ isActive: { $ne: false } }, accessFilter)),
-    TemporaryLead.countDocuments(combineFilters({ isActive: false }, accessFilter))
+    TemporaryLead.countDocuments(combineFilters({ status: 'DRAFT', pipelineClosedAt: null, isActive: { $ne: false } }, ownerScope)),
+    TemporaryLead.countDocuments(combineFilters({ status: 'CONVERTED', isActive: { $ne: false } }, ownerScope)),
+    TemporaryLead.countDocuments(combineFilters({ pipelineClosedAt: { $ne: null }, isActive: { $ne: false } }, ownerScope)),
+    TemporaryLead.countDocuments(combineFilters({ isActive: { $ne: false } }, ownerScope)),
+    TemporaryLead.countDocuments(combineFilters({ isActive: false }, ownerScope))
   ]);
   res.json({ ok: true, temporaryLeads: rows, pagination: { page, limit, total, pages: Math.max(1, Math.ceil(total / limit)) }, counts: { total: activeCount + inactiveCount, draft: draftCount, converted: convertedCount, closed: closedCount, active: activeCount, inactive: inactiveCount } });
 };
