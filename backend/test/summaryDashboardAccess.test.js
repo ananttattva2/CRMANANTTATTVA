@@ -8,7 +8,7 @@ const { ADMIN_ROLES } = require('../src/constants/roles');
 test('Summary Dashboard APIs require Admin or Super Admin roles', () => {
   const leads = fs.readFileSync(path.resolve(__dirname, '../src/routes/leads.js'), 'utf8');
   const insights = fs.readFileSync(path.resolve(__dirname, '../src/routes/dashboardInsights.js'), 'utf8');
-  assert.match(leads, /router\.get\('\/summary-dashboard', requireAuth, requireRoles\(ADMIN_ROLES\), cacheRead, revenueCtrl\.pipeline\)/);
+  assert.match(leads, /router\.get\('\/summary-dashboard', requireAuth, requireRoles\(ADMIN_ROLES\), revenueCtrl\.pipeline\)/);
   assert.match(insights, /router\.get\('\/annual-return-operations', requireAuth, requireRoles\(ADMIN_ROLES\), [\s\S]*?controller\.annualReturnOperations\)/);
 });
 

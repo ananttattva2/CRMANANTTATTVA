@@ -143,7 +143,7 @@ function App(){
         <Route path="/forget-password" element={<Navigate to="/forgot-password" replace />} />
         <Route path="/forgotpassword" element={<Navigate to="/forgot-password" replace />} />
         <Route path="/dashboard" element={<ProtectedRoute><DefaultDashboardRoute/></ProtectedRoute>} />
-        <Route path="/sales-dashboard" element={<ProtectedRoute allowedRoles={['admin', 'superadmin']}><LeadPipeline/></ProtectedRoute>} />
+        <Route path="/sales-dashboard" element={<ProtectedRoute allowedRoles={['admin', 'superadmin']}><LeadPipeline key="/sales-dashboard"/></ProtectedRoute>} />
         <Route path="/dashboard/users" element={<ProtectedRoute allowedRoles={['admin', 'superadmin']}><AdminDashboard/></ProtectedRoute>} />
         <Route path="/superadmin-dashboard" element={<ProtectedRoute allowedRoles={['admin', 'superadmin']}><SuperAdminDashboard/></ProtectedRoute>} />
         <Route path="/mis" element={<ProtectedRoute allowedRoles={['admin', 'superadmin', 'manager', 'operation head', 'operations head']}><SalesManagementDashboard /></ProtectedRoute>} />
@@ -154,7 +154,7 @@ function App(){
         <Route path="/legal" element={<ProtectedRoute><Legal/></ProtectedRoute>} />
         <Route path="/overall-dashboard" element={<ProtectedRoute><OverallDashboard/></ProtectedRoute>} />
         <Route path="/user-performance" element={<ProtectedRoute><UserPerformance /></ProtectedRoute>} />
-        <Route path="/summary-dashboard" element={<ProtectedRoute allowedRoles={['admin', 'superadmin']}><LeadPipeline/></ProtectedRoute>} />
+        <Route path="/summary-dashboard" element={<ProtectedRoute allowedRoles={['admin', 'superadmin']}><LeadPipeline key="/summary-dashboard"/></ProtectedRoute>} />
         <Route path="/summary-dashboard/operations" element={<ProtectedRoute allowedRoles={['admin', 'superadmin']}><AnnualReturnOperationsDashboard/></ProtectedRoute>} />
         <Route path="/po-dashboard" element={<ProtectedRoute><PurchaseOrderDashboard/></ProtectedRoute>} />
         <Route path="/purchase-sales-dashboard" element={<ProtectedRoute><PurchaseSalesDashboard/></ProtectedRoute>} />
@@ -172,7 +172,7 @@ function App(){
         <Route path="/documents" element={<ProtectedRoute><DocumentsLibrary/></ProtectedRoute>} />
         <Route path="/document-viewer" element={<ProtectedRoute><DocumentViewer/></ProtectedRoute>} />
         <Route path="/assistant" element={<ProtectedRoute><AssistantPage/></ProtectedRoute>} />
-        <Route path="/sales/lead-pipeline" element={<ProtectedRoute><LeadPipeline/></ProtectedRoute>} />
+        <Route path="/sales/lead-pipeline" element={<ProtectedRoute><LeadPipeline key="/sales/lead-pipeline"/></ProtectedRoute>} />
         <Route path="/sales/lead-generation" element={<ProtectedRoute><LeadGeneration/></ProtectedRoute>} />
         <Route path="/sales/lead-allocate" element={<ProtectedRoute allowedRoles={['admin', 'superadmin']}><LeadAllocate/></ProtectedRoute>} />
         <Route path="/sales/lead-generation/temporary" element={<Navigate to="/sales/lead-generation?tab=temporary" replace />} />

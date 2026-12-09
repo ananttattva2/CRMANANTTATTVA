@@ -139,10 +139,25 @@ test('converted cold leads remain in Cold Closed history and link to one unique 
  const inherited = {_id:'r2',leadKind:'cold',leadId:'c',groupId:'g2',amountPaise:500000,serviceKeys:['cold-base']};
  let coldReads=0,revenueReads=0,approvalReads=0;
  const deps={
-  'node:crypto':require('node:crypto'),mongoose:{},'../models/Lead':{find:()=>chain(hot)},
-  '../models/TemporaryLead':{find:()=>chain(++coldReads===1?cold:[cold[0]])},
+  'node:crypto':require('node:crypto'),mongoose:{},'../models/Lead':{find(filter) {
+   assert.equal(filter.deletedAt, null);
+   assert.equal(JSON.stringify(filter.$or), JSON.stringify([
+    { generatedForUser: 'u' },
+    { generatedForUser: null, createdOnBehalfOfUser: 'u' },
+    { generatedForUser: null, createdOnBehalfOfUser: null, createdBy: 'u' }
+   ]));
+   return chain(hot);
+  }},
+  '../models/TemporaryLead':{find(filter) {
+   assert.equal(filter.createdBy, 'u');
+   assert.equal(filter.deletedAt, null);
+   return chain(++coldReads===1?cold:[cold[0]]);
+  }},
   '../models/LeadRevenue':{find:()=>chain(++revenueReads===1?[own,inherited]:[inherited])},
-  '../models/Quotation':{find:()=>chain([])},
+  '../models/Quotation':{find(filter) {
+   assert.equal(filter.createdBy, 'u');
+   return chain([]);
+  }},
   '../models/PendingApproval':{find(filter) {
    approvalReads++;
    assert.equal(filter['poReview.finalStatus'], 'APPROVED');
@@ -157,7 +172,7 @@ test('converted cold leads remain in Cold Closed history and link to one unique 
  const context={exports:{},require:name=>deps[name]};
  vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../src/controllers/leadRevenueController.js'),'utf8'),context);
  const res={set(){},json(data){this.data=data}};
- await context.exports.pipeline({path:'/summary-dashboard',user:{_id:'u'}},res,e=>{throw e});
+ await context.exports.pipeline({path:'/summary-dashboard',user:{_id:'u',role:'admin'}},res,e=>{throw e});
  assert.equal(res.data.rows.length,3);
  assert.equal(res.data.rows.find(r=>r.kind==='hot').revenuePaise,1500000);
  assert.equal(res.data.rows.find(r=>r.kind==='hot').state,'closed');
@@ -184,7 +199,7 @@ test('converted cold leads remain in Cold Closed history and link to one unique 
  hot[0].assignments[0].closureRequestedBy = 'sales';
  delete hot[0].assignments[0].closedAt;
  delete hot[0].assignments[0].assignedStaff;
- await context.exports.pipeline({path:'/summary-dashboard',user:{_id:'u'}},res,e=>{throw e});
+ await context.exports.pipeline({path:'/summary-dashboard',user:{_id:'u',role:'admin'}},res,e=>{throw e});
  const unstaffed = res.data.rows.find(row => row.kind === 'hot');
  assert.equal(unstaffed.state, 'open');
  assert.equal(unstaffed.poActivity.length, 0);

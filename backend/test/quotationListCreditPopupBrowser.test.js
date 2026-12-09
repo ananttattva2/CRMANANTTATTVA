@@ -31,7 +31,7 @@ test('Quotations supports credit requests, service status tabs, and an in-dashbo
  export default {get:async (url, options)=>{
  if(url==='/auth/me')return {data:{user:{_id:'staff',role:'admin',email:'staff@example.test'}}};
  if(url==='/leads/summary-dashboard')return {data:{rows:leads}};
- if(url==='/leads/pipeline-revenue/hot/hot-1/services')return {data:{
+ if(url==='/leads/summary-dashboard/hot/hot-1/services')return {data:{
    clientDetails:{contactPerson:'Contact fixture',address:'Example address'},
    services:[{id:'service-1',offering:'Annual Return Filing',category:'EPR - Plastic Waste',year:'2026-27',manager:'Manager fixture',closed:true,quotations:[{number:'AT/26-27/526',amountPaise:10000}]}]
  }};

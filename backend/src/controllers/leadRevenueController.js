@@ -49,11 +49,33 @@ function pipelineDisplayOwner(lead, kind, closed, inactiveDays) {
   return staleOpenHotLead ? { id: '', name: 'Unassigned', active: true, previous: lead?.noOwner?.active ? null : savedOwner } : { ...savedOwner, previous: null };
 }
 
+function summaryLeadFilter(user, kind) {
+  if (!user?._id) return { _id: { $exists: false } };
+  if (kind === 'cold') return { deletedAt: null, createdBy: user._id };
+  return {
+    deletedAt: null,
+    $or: [
+      { generatedForUser: user._id },
+      { generatedForUser: null, createdOnBehalfOfUser: user._id },
+      { generatedForUser: null, createdOnBehalfOfUser: null, createdBy: user._id }
+    ]
+  };
+}
+
+function isSummaryDashboard(req) {
+  return /^\/summary-dashboard(?:\/|$)/i.test(req.path || '');
+}
+
+function pipelineLeadAccess(req, kind) {
+  if (isSummaryDashboard(req)) return summaryLeadFilter(req.user, kind);
+  return kind === 'hot' ? leadAccessFilter(req.user) : temporaryLeadAccessFilter(req.user);
+}
+
 async function context(req) {
   const kind = req.params.kind;
   if (!['hot', 'cold'].includes(kind) || !mongoose.isValidObjectId(req.params.id)) return null;
   const model = kind === 'hot' ? Lead : TemporaryLead;
-  const access = await (kind === 'hot' ? leadAccessFilter(req.user) : temporaryLeadAccessFilter(req.user));
+  const access = await pipelineLeadAccess(req, kind);
   const lead = await model.findOne({ $and: [{ _id: req.params.id }, access] }).lean();
   if (!lead) return null;
   const query = [{ leadKind: kind, leadId: lead._id }];
@@ -117,9 +139,10 @@ exports.closeCold = async (req, res, next) => {
 exports.pipeline = async (req, res, next) => {
   const startedAt = Date.now();
   try {
-    const summary = req.path === '/summary-dashboard';
-    const compactAdmin = Lead.db?.readyState === 1 && userHasAnyRole(req.user, ['admin', 'superadmin']);
-    const [hotAccess, coldAccess] = await Promise.all([leadAccessFilter(req.user), temporaryLeadAccessFilter(req.user)]);
+    const summary = isSummaryDashboard(req);
+    if (summary) res.set('Cache-Control', 'private, no-store');
+    const compactAdmin = !summary && Lead.db?.readyState === 1 && userHasAnyRole(req.user, ['admin', 'superadmin']);
+    const [hotAccess, coldAccess] = await Promise.all([pipelineLeadAccess(req, 'hot'), pipelineLeadAccess(req, 'cold')]);
     const [hot, cold] = await Promise.all([
       (compactAdmin ? require('../services/compactReadSnapshot').compactReadSnapshot(Lead, { filter: { deletedAt: null }, versionIndex: { deletedAt: 1, updatedAt: 1, _id: 1 }, selection: 'communicationModeParent communicationMode leadCode sourceLeadId company status serviceSelections.assignedServiceId serviceSelections.eprCategory serviceSelections.servicesOffered serviceSelections.applicableService serviceSelections.closedBy serviceSelections.closedByText serviceSelections.closedAt serviceSelections.closureRequestedBy serviceSelections.closureRequestedByText serviceSelections.poStatus serviceSelections.poYearRows.poNumber serviceSelections.poYearRows.poNo serviceSelections.status serviceSelections.accountsRecordId assignedServiceId assignedTo assignedToText assignedToEmail assignedStaff assignedStaffText assignedStaffEmail permanentClosedAt poStatus poApprovalStatus assignments.assignedServiceId assignments.serviceAssignmentId assignments.assignmentId assignments.assignedTo assignments.assignedToText assignments.assignedToEmail assignments.assignedStaff assignments.assignedStaffText assignments.assignedStaffEmail assignments.permanentClosedAt assignments.closedBy assignments.closedByText assignments.closedAt assignments.closureRequestedBy assignments.closureRequestedByText assignments.poStatus assignments.poApprovalStatus assignments.poNumber assignments.poDate assignments.poFinancialYear assignments.poAmount assignments.poYearRows.poNumber assignments.poYearRows.poNo assignments.poYearRows.poDate assignments.poYearRows.poFinancialYear assignments.poYearRows.fy assignments.poYearRows.poAmount assignments.originalPoDetails.poNumber assignments.originalPoDetails.poDate assignments.originalPoDetails.poFinancialYear assignments.originalPoDetails.poAmount noOwner.active noOwner.movedAt noOwner.previousOwner.id noOwner.previousOwner.name noOwner.previousOwner.email noOwner.reassignedAt updatedAt closedAt closedBy closedByText createdBy createdByName generatedForUser generatedForName createdOnBehalfOfUser createdOnBehalfOfName importedCreatedBy createdAt' }).then(rows => Lead.populate(rows, ['generatedForUser', 'createdOnBehalfOfUser', 'createdBy'].map(path => ({ path, select: 'name email isActive' })))) : Lead.find(hotAccess).select('communicationModeParent communicationMode leadCode sourceLeadId company status serviceSelections.assignedServiceId serviceSelections.eprCategory serviceSelections.servicesOffered serviceSelections.applicableService serviceSelections.closedBy serviceSelections.closedByText serviceSelections.closedAt serviceSelections.closureRequestedBy serviceSelections.closureRequestedByText serviceSelections.poStatus serviceSelections.poYearRows.poNumber serviceSelections.poYearRows.poNo serviceSelections.status serviceSelections.accountsRecordId assignedServiceId assignedTo assignedToText assignedToEmail assignedStaff assignedStaffText assignedStaffEmail permanentClosedAt poStatus poApprovalStatus assignments.assignedServiceId assignments.serviceAssignmentId assignments.assignmentId assignments.assignedTo assignments.assignedToText assignments.assignedToEmail assignments.assignedStaff assignments.assignedStaffText assignments.assignedStaffEmail assignments.permanentClosedAt assignments.closedBy assignments.closedByText assignments.closedAt assignments.closureRequestedBy assignments.closureRequestedByText assignments.poStatus assignments.poApprovalStatus assignments.poNumber assignments.poDate assignments.poFinancialYear assignments.poAmount assignments.poYearRows.poNumber assignments.poYearRows.poNo assignments.poYearRows.poDate assignments.poYearRows.poFinancialYear assignments.poYearRows.fy assignments.poYearRows.poAmount assignments.originalPoDetails.poNumber assignments.originalPoDetails.poDate assignments.originalPoDetails.poFinancialYear assignments.originalPoDetails.poAmount noOwner.active noOwner.movedAt noOwner.previousOwner.id noOwner.previousOwner.name noOwner.previousOwner.email noOwner.reassignedAt updatedAt closedAt closedBy closedByText createdBy createdByName generatedForUser generatedForName createdOnBehalfOfUser createdOnBehalfOfName importedCreatedBy createdAt').populate('generatedForUser', 'name email isActive').populate('createdOnBehalfOfUser', 'name email isActive').populate('createdBy', 'name email isActive').maxTimeMS(15000).lean()),
       (compactAdmin ? require('../services/compactReadSnapshot').compactReadSnapshot(TemporaryLead, { filter: { deletedAt: null, isActive: { $ne: false } }, versionIndex: { deletedAt: 1, updatedAt: 1, _id: 1 }, selection: 'communicationMode tempLeadCode clientName status convertedLead pipelineClosedAt isActive createdBy createdByName updatedAt createdAt' }).then(rows => TemporaryLead.populate(rows, { path: 'createdBy', select: 'name email isActive' })) : TemporaryLead.find({ ...coldAccess, isActive: { $ne: false } }).select('communicationMode tempLeadCode clientName status convertedLead pipelineClosedAt isActive createdBy createdByName updatedAt createdAt').populate('createdBy', 'name email isActive').maxTimeMS(15000).lean())
@@ -147,6 +170,7 @@ exports.pipeline = async (req, res, next) => {
       Revenue.find({ $or: [{ leadKind: 'hot', leadId: { $in: hotIds } }, { leadKind: 'cold', leadId: { $in: cold.map(l => l._id) } }] })
         .select('leadKind leadId amountPaise').sort({ createdAt: 1 }).maxTimeMS(15000).lean(),
       (compactAdmin ? require('../services/compactReadSnapshot').compactReadSnapshot(Quotation, { filter: { deletedAt: null, status: { $in: ['submitted', 'sent', 'admin_approved', 'approved'] } }, versionIndex: { deletedAt: 1, status: 1, serviceState: 1, updatedAt: 1, _id: 1 }, selection: '_id leadRef leadId leadCode businessLeadCode quotationNumber quotationDate createdAt grandTotal status serviceState' }) : Quotation.find({
+        ...(summary ? { createdBy: req.user._id, deletedAt: null } : {}),
         status: { $in: ['submitted', 'sent', 'admin_approved', 'approved'] },
         $or: [
           { leadRef: { $in: hotIds } },
@@ -224,7 +248,7 @@ exports.services = async (req, res, next) => {
     if (!c) return res.status(404).json({ error: 'Lead not found or not accessible.' });
     let lead = c.kind === 'hot' ? c.lead : null;
     if (c.kind === 'cold' && c.lead.status === 'CONVERTED' && c.lead.convertedLead) {
-      lead = await Lead.findOne({ $and: [{ _id: c.lead.convertedLead }, await leadAccessFilter(req.user)] }).lean();
+      lead = await Lead.findOne({ $and: [{ _id: c.lead.convertedLead }, await pipelineLeadAccess(req, 'hot')] }).lean();
     }
     let services = lead ? serviceDetails(lead) : [];
     // Attach quotations and service change history to each service when a hot
@@ -234,7 +258,8 @@ exports.services = async (req, res, next) => {
     if (lead) {
       const [quotations, activities] = await Promise.all([
         Quotation.find({
-          leadRef: lead._id
+          leadRef: lead._id,
+          ...(isSummaryDashboard(req) ? { createdBy: req.user._id, deletedAt: null } : {})
         }).select('assignedServiceId quotationNumber quotationDate grandTotal status serviceState createdAt').sort({ createdAt: -1 }).lean(),
         LeadActivity.find({ lead: lead._id }).sort({ createdAt: -1 }).limit(100).select('type title description actorName createdAt metadata').lean()
       ]);

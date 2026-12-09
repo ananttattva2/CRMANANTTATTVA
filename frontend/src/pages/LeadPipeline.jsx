@@ -355,7 +355,7 @@ export default function LeadPipeline() {
   const salesDashboardView = location.pathname === '/sales-dashboard';
   const salesDesignView = summaryView || salesDashboardView;
   const [currentUser] = useState(storedUser);
-  const snapshotKey = summaryView || salesDashboardView ? 'summary-pipeline' : 'revenue-pipeline';
+  const snapshotKey = summaryView || salesDashboardView ? 'personal-summary-pipeline' : 'revenue-pipeline';
   const [rows, setRows] = useState(() => readPageSnapshot(snapshotKey)?.rows || []);
   const [quotationRows, setQuotationRows] = useState(null);
   const [quotationCountUnavailable, setQuotationCountUnavailable] = useState(false);
@@ -400,7 +400,7 @@ export default function LeadPipeline() {
     const version = ++sequence.current;
     if (salesDesignView) {
       setQuotationCountUnavailable(false);
-      api.get(API_ENDPOINTS.quotations.list, { params: { view: 'directory', includeServiceStatus: true } })
+      api.get(API_ENDPOINTS.quotations.list, { params: { view: 'directory', includeServiceStatus: true, scope: 'personal' } })
         .then(({ data }) => {
           if (version !== sequence.current) return;
           if (!Array.isArray(data?.quotations)) throw new Error('Quotation list unavailable');
@@ -557,7 +557,7 @@ export default function LeadPipeline() {
   async function showServices(row) {
     const request = ++serviceRequest.current;
     setServiceView({ row, loading: true });
-    try { const response = await api.get(`/leads/pipeline-revenue/${row.kind}/${row.id}/services`); if (request === serviceRequest.current) setServiceView({ row, ...response.data, loading: false }); }
+    try { const response = await api.get(`/leads/${salesDesignView ? 'summary-dashboard' : 'pipeline-revenue'}/${row.kind}/${row.id}/services`); if (request === serviceRequest.current) setServiceView({ row, ...response.data, loading: false }); }
     catch (e) { if (request === serviceRequest.current) setServiceView({ row, loading: false, error: e.response?.data?.error || 'Unable to load services.' }); }
   }
   function closeServices() { serviceRequest.current++; setServiceView(null); }
