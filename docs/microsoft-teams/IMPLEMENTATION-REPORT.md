@@ -81,3 +81,9 @@ Runbook and setup instructions do not grant production activation permission. Th
 ## Subsequent application deployment authorization
 
 The user subsequently authorized application deployment. The release is prepared with the temporary default `16:45` IST. Live Teams activation, tenant setup and real TEST delivery remain on hold. Final pre-deployment focused regression run: 85 passed, 0 failed, 0 skipped (the known unchanged-baseline multer mock test is separately documented above and was not included in this passing run). No change to the Spaces V3 hold. Actual deployment outcome is recorded separately after the Actions run completes; authorization alone is not deployment evidence.
+
+## Application deployment result
+
+The authorized application release `7bea251801e151ccbd28fa66695a90fb34fbc7e8` deployed successfully through DigitalOcean Actions run [48285987984](https://github.com/ananttattva2/CRMANANTTATTVA/actions/runs/48285987984) from `release/teams-reports-1645`. Main was not changed. Public health returned HTTP 200, database connected and release `7bea251801e1`; `/integrations/teams` returned 200 and anonymous integration access returned 401. The worker returned 503 `TEAMS_AUTH_NOT_CONFIGURED`: live Teams messaging remains unavailable pending setup. No real Teams message or approval was attempted. Backup V3 was not included or activated.
+
+Companion full CI had 54 failures. Comparison against unchanged-main CI run 48247046711 established 53 identical existing failures, plus one new browser fixture failure caused by frontend/dist CSS being absent in a clean backend CI checkout. The fixture now compiles real component Tailwind CSS directly instead of depending on a frontend build; both local browser tests passed after correction. This is a test-only correction and changes no deployed application source. Full CI must not be described as green; Linux revalidation of that fixture correction is tracked separately.
