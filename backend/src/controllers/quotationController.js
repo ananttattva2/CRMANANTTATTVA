@@ -1386,6 +1386,10 @@ exports.updateQuotationApproval = async (req, res) => {
   if (!quotation) {
     return res.status(404).json({ error: 'Linked quotation not found. Refresh Pending Approval and try again.' });
   }
+  if (req.teamsApprovalExpected) {
+    try { require('../services/microsoftTeams/policy').assertVersion(quotation, req.teamsApprovalExpected); }
+    catch { return res.status(409).json({ error: 'Quotation changed. Request a fresh Teams approval.' }); }
+  }
   if (['approved', 'rejected'].includes(quotation.status)) {
     return res.status(409).json({ error: 'This quotation already has a final decision. Refresh Pending Approval.' });
   }
@@ -1395,7 +1399,7 @@ exports.updateQuotationApproval = async (req, res) => {
   if (status === 'APPROVED' && !isSuperAdminReviewer && !hasSubmittedAdminDetails && !hasApprovalDetails) {
     return res.status(409).json({ error: 'Enter and submit the Admin Approval details before approving this quotation.' });
   }
-  quotation.$where = { status: quotation.status };
+  quotation.$where = { status: quotation.status, ...(req.teamsApprovalExpected ? { updatedAt: req.teamsApprovalExpected.updatedAt } : {}) };
   if (status === 'APPROVED' && hasApprovalDetails) {
     quotation.managementApproval = {
       ...(quotation.managementApproval || {}), priceApprovedByName,
@@ -1416,6 +1420,7 @@ exports.updateQuotationApproval = async (req, res) => {
     const adminName = req.user?.name || req.user?.email || 'CRM Admin';
     quotation.status = 'admin_approved';
     quotation.approvalDecision = {
+      ...(req.teamsApprovalExpected ? { teamsRequestId: req.teamsApprovalExpected.requestId } : {}),
       status: 'APPROVED', approvalKind: 'ADMIN', remarks, proofUrl, proofName,
       reviewerRole, actionBy: req.user?._id, actionAt
     };
@@ -1468,6 +1473,7 @@ exports.updateQuotationApproval = async (req, res) => {
 
   quotation.status = status === 'APPROVED' ? 'approved' : 'rejected';
   quotation.approvalDecision = {
+      ...(req.teamsApprovalExpected ? { teamsRequestId: req.teamsApprovalExpected.requestId } : {}),
     status,
     ...(isSuperAdminReviewer && status === 'APPROVED' ? { approvalKind: 'MANAGEMENT_FINAL' } : {}),
     remarks,

@@ -269,6 +269,7 @@ app.use('/api/support-tickets', supportTicketRoutes);
 app.use('/api/internal-tickets', internalTicketRoutes);
 app.use('/api/activity-logs', activityLogRoutes);
 app.use('/api/integrations/compliance', complianceIntegrationRoutes);
+app.use('/api/integrations/microsoft-teams', require('./routes/microsoftTeams'));
 app.use('/api/purchase-orders', purchaseOrderRoutes);
 app.use('/api/purchase-proofs', purchaseProofRoutes);
 app.use('/api/health-report-assignments', healthReportAssignmentRoutes);

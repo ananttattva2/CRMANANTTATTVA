@@ -172,7 +172,7 @@ const workflowNavSections = [
   { label: 'Quotations & Billing', items: [{ label: 'Quotation List', icon: FileText, path: '/sales/quotations' }, ...pick(customerItems, ['Add Quotation', 'Proforma Invoice'])] },
   { label: 'Approvals', items: [...pick(homeItems, ['Pending Approval']), { label: 'Finance Approval', icon: FileText, path: '/finance-approval' }] },
   originalNavSections[2],
-  { label: 'Communication & Planning', items: [...pick(homeItems, ['Notifications', 'Announcements', 'Calendar']), { label: 'Documents', icon: FileText, path: '/documents' }] },
+  { label: 'Communication & Planning', items: [...pick(homeItems, ['Notifications', 'Announcements', 'Calendar']), { label: 'Documents', icon: FileText, path: '/documents' }, { label: 'Teams Reports', icon: MessagesSquare, path: '/integrations/teams' }] },
   { label: 'Administration', items: pick(homeItems, ['User Management']) },
   { label: 'Help & Support', items: pick(originalNavSections[3].items, ['Tickets', 'Help Yourself', 'Dummey']) }
 ];
