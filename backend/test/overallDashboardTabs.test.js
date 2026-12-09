@@ -39,10 +39,11 @@ test('Overall Dashboard restores all view tabs and switches to their panels', as
     }]
   });
   const puppeteer = require('puppeteer');
-  const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox'] });
+  const browser = await puppeteer.launch({ headless: true, ...(process.env.QUOTATION_CHROME_PATH ? { executablePath: process.env.QUOTATION_CHROME_PATH } : {}), args: ['--no-sandbox'] });
   try {
     const page = await browser.newPage();
     await page.setContent('<html><body><div id="root"></div><div id="pending-root"></div></body></html>');
+    await page.evaluate(() => Object.defineProperty(window, 'localStorage', { configurable: true, value: { getItem: () => JSON.stringify({ role: 'sales' }) } }));
     await page.addScriptTag({ content: bundle.outputFiles[0].text });
     await page.waitForSelector('#dashboard-tab-status');
     await page.waitForFunction(() => document.querySelector('#root #portfolio-status')?.getAttribute('data-pending-only') === 'false' && document.querySelector('#pending-root #portfolio-status')?.getAttribute('data-pending-only') === 'true');

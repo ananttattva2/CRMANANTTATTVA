@@ -36,6 +36,10 @@ export const hasAnyRole = (user, allowed = []) => {
     return normalizedAllowed.includes(normalized) || (normalizedAllowed.includes('compliance') && normalized.includes('compliance'))
   })
 }
+export const canViewPoAmountDashboard = user => {
+  const operationsTeam = /^operations?(?:team)?$/.test(normalizeRoleFamily(user?.team?.name || user?.team || ''))
+  return getUserRoles(user).length > 0 && (hasAnyRole(user, adminRoles) || (!operationsTeam && !hasAnyRole(user, ['operation', 'operations'])))
+}
 export const defaultTeams = ['No team assigned', 'Operations', 'Compliance', 'Sales', 'Accounts', 'Client Success', 'Management']
 
 export const roleLabels = {
