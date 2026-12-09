@@ -212,6 +212,46 @@ test('a billing-linked cancellation saves a Finance review request without editi
   assert.equal(result.body.requiresReview, true);
 });
 
+test('Excel audit history is personal for staff and searchable across users for admins', async t => {
+  const router = require('../src/routes/dataExports');
+  const handler = router.stack.find(layer => layer.route.methods.get).route.stack.at(-1).handle;
+  const entries = Array.from({ length: 101 }, (_, index) => ({ _id: String(index) }));
+  let filter;
+  t.mock.method(DataExport, 'find', value => {
+    filter = value;
+    return { ...query([...entries]), sort() { return this; }, limit(count) { assert.equal(count, 101); return this; } };
+  });
+  for (const role of ['operation', 'manager', 'admin', 'superadmin']) {
+    const res = response();
+    await handler({ user: { ...actor, role }, query: { user: 'a+b' } }, res, assert.ifError);
+    assert.equal(filter.userId, ['admin', 'superadmin'].includes(role) ? undefined : actor._id);
+    assert.equal(filter.status, 'authorized');
+    assert.ok(filter.filename.test('report.XLSX'));
+    assert.ok(!filter.filename.test('report.pdf'));
+    assert.ok(filter.$or[0].userName.test('A+B'));
+    assert.ok(!filter.$or[0].userName.test('AAAB'));
+    assert.equal(res.body.rows.length, 100);
+    assert.equal(res.body.nextCursor, '99');
+  }
+});
+
+test('only the exporting user can mark their authorized Excel download as started', async t => {
+  const router = require('../src/routes/dataExports');
+  const handler = router.stack.find(layer => layer.route.methods.patch).route.stack.at(-1).handle;
+  t.mock.method(DataExport, 'updateOne', async (filter, update) => {
+    assert.deepEqual(filter, { _id: quote._id, userId: actor._id, status: 'authorized', downloadStartedAt: null });
+    assert.ok(update.$set.downloadStartedAt instanceof Date);
+    return { matchedCount: 0 };
+  });
+  t.mock.method(DataExport, 'exists', async filter => {
+    assert.equal(filter.userId, actor._id);
+    return null;
+  });
+  const res = { sendStatus(status) { this.status = status; } };
+  await handler({ user: actor, params: { id: quote._id } }, res, assert.ifError);
+  assert.equal(res.status, 404);
+});
+
 test('export needs a reason, records IST timestamp and emails all active administrator recipients', async t => {
   let messages = [], record;
   t.mock.method(User, 'find', () => query([{ email: 'admin@example.test' }, { email: 'super@example.test' }]));
@@ -220,7 +260,7 @@ test('export needs a reason, records IST timestamp and emails all active adminis
   t.mock.method(mailer, 'sendMail', async (...args) => { messages.push(args); });
   // Load after mail mock because this router destructures the provider function.
   const routePath = require.resolve('../src/routes/dataExports'); delete require.cache[routePath];
-  const handler = require(routePath).stack[0].route.stack.at(-1).handle;
+  const handler = require(routePath).stack.find(layer => layer.route.methods.post).route.stack.at(-1).handle;
   const req = { user: actor, body: { section: 'Lead Generation (/leads)', filename: 'leads.xlsx', reason: '' } };
   const invalid = response(); await handler(req, invalid, error => { throw error; }); assert.equal(invalid.code, 400); assert.equal(messages.length, 0);
   req.body.reason = 'Prepare the monthly client follow-up report';
@@ -238,7 +278,7 @@ test('email provider failure does not block an audited in-app administrator noti
   t.mock.method(Notification, 'create', async data => ({ ...data, _id: 'notification-2' }));
   t.mock.method(mailer, 'sendMail', async () => { throw new Error('offline'); });
   const routePath = require.resolve('../src/routes/dataExports'); delete require.cache[routePath];
-  const handler = require(routePath).stack[0].route.stack.at(-1).handle;
+  const handler = require(routePath).stack.find(layer => layer.route.methods.post).route.stack.at(-1).handle;
   const res = response(); await handler({ user: actor, body: { section: 'Clients', filename: 'clients.xlsx', reason: 'Client review meeting' } }, res, error => { throw error; });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(res.code, 200); assert.equal(record.status, 'authorized'); assert.equal(record.emailStatus, 'failed');

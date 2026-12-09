@@ -76,7 +76,8 @@ export function downloadDataTemplate(source, financialYear, moduleName = 'purcha
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, dataSheet, source === 'base' ? `${moduleLabel} Base Data` : `${moduleLabel} Portal Upload`);
   XLSX.utils.book_append_sheet(workbook, instructions, 'Instructions');
-  XLSX.writeFile(workbook, `${moduleName}-${source}-template-${financialYear}.xlsx`);
+  const filename = `${moduleName}-${source}-template-${financialYear}.xlsx`;
+  return exportWithReason(filename, () => XLSX.writeFile(workbook, filename));
 }
 
 export async function downloadCsv(filename, rows) {

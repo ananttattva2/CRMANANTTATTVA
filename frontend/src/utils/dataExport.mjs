@@ -26,8 +26,8 @@ function askExportReason(filename) {
         const section = `${document.querySelector('h1')?.textContent?.trim() || 'CRM'} (${window.location.pathname})`.slice(0, 200)
         const { default: api, readApiError } = await import('../services/api')
         readError = readApiError
-        await api.post('/data-exports', { reason: input.value.trim(), section, filename: String(filename || 'Data export') })
-        finish(true)
+        const { data } = await api.post('/data-exports', { reason: input.value.trim(), section, filename: String(filename || 'Data export') })
+        finish({ api, id: data?.exportId })
       } catch (err) {
         error.textContent = readError(err, 'Export could not be authorized. Please retry.')
         busy = false; submit.disabled = false; cancel.disabled = false; input.disabled = false; submit.textContent = 'Continue export'
@@ -46,8 +46,14 @@ export async function exportWithReason(filename, save) {
   if (pendingExport) return false
   pendingExport = true
   try {
-    if (!(await askExportReason(filename))) return false
+    const authorization = await askExportReason(filename)
+    if (!authorization) return false
     await save()
+    if (authorization.id && /\.xlsx?$/i.test(filename)) {
+      await authorization.api.patch(`/data-exports/${authorization.id}/download-started`).catch(error => {
+        console.error('Unable to confirm the Excel download in the audit trail', error)
+      })
+    }
     return true
   } finally { pendingExport = false }
 }

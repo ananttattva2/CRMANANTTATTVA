@@ -1957,7 +1957,8 @@ export default function LeadGeneration() {
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, leadsSheet, 'Lead Import');
     XLSX.utils.book_append_sheet(workbook, helpSheet, 'Help');
-    XLSX.writeFile(workbook, `crm-lead-import-template-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    const filename = `crm-lead-import-template-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    return exportWithReason(filename, () => XLSX.writeFile(workbook, filename));
   }
 
   async function handleExcelUpload(event) {
@@ -3825,7 +3826,8 @@ function AccountsRecordBulkModal({ onClose, onCommitted }) {
     sheet['!cols'] = [22, 22, 28, 28, 22, 24, 20, 38].map((wch) => ({ wch }));
     const book = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(book, sheet, 'Service ID Mapping');
-    XLSX.writeFile(book, 'service-accounts-record-id-template.xlsx');
+    const filename = 'service-accounts-record-id-template.xlsx';
+    return exportWithReason(filename, () => XLSX.writeFile(book, filename));
   };
 
   const selectFile = async (event) => {
@@ -4364,7 +4366,8 @@ function TemporaryLeadsWorkspace({ onClose, onConverted, onFindHotLead, embedded
     sheet['!cols'] = [{ wch: 32 }, { wch: 24 }, { wch: 30 }, { wch: 18 }, { wch: 24 }];
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, sheet, 'Cold Leads');
-    XLSX.writeFile(workbook, `temporary-leads-template-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    const filename = `temporary-leads-template-${new Date().toISOString().slice(0, 10)}.xlsx`;
+    return exportWithReason(filename, () => XLSX.writeFile(workbook, filename));
   }
 
   async function uploadTemporaryLeads(event) {

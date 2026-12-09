@@ -1,5 +1,8 @@
 const router = require('express').Router();
 const { requireAuth } = require('../middleware/auth');
+const { isObjectIdOrHexString } = require('mongoose');
+const { userHasAnyRole } = require('../utils/userRoles');
+const { ADMIN_ROLES } = require('../constants/roles');
 const User = require('../models/User');
 const DataExport = require('../models/DataExport');
 const Notification = require('../models/Notification');
@@ -32,6 +35,41 @@ async function deliverExportEmail({ record, recipients, subject, html }) {
     });
   }
 }
+
+router.get('/', requireAuth, async (req, res, next) => {
+  try {
+    const { before } = req.query;
+    if (before !== undefined && !isObjectIdOrHexString(before)) {
+      return res.status(400).json({ error: 'Invalid download history cursor.' });
+    }
+    const filter = { status: 'authorized', filename: /\.xlsx?$/i };
+    if (!userHasAnyRole(req.user, ADMIN_ROLES)) filter.userId = req.user._id;
+    if (before) filter._id = { $lt: before };
+    const search = String(req.query.user || '').trim().slice(0, 120);
+    if (search) {
+      const pattern = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filter.$or = [{ userName: pattern }, { userEmail: pattern }];
+    }
+    const limit = 100;
+    const rows = await DataExport.find(filter)
+      .select('userId userName userEmail section filename reason emailStatus createdAt downloadStartedAt')
+      .sort({ _id: -1 }).limit(limit + 1).lean();
+    const hasMore = rows.length > limit;
+    if (hasMore) rows.pop();
+    res.set('Cache-Control', 'private, no-store');
+    return res.json({ rows, nextCursor: hasMore ? rows.at(-1)._id : null });
+  } catch (error) { next(error); }
+});
+
+router.patch('/:id/download-started', requireAuth, async (req, res, next) => {
+  try {
+    if (!isObjectIdOrHexString(req.params.id)) return res.sendStatus(404);
+    const filter = { _id: req.params.id, userId: req.user._id, status: 'authorized' };
+    const result = await DataExport.updateOne({ ...filter, downloadStartedAt: null }, { $set: { downloadStartedAt: new Date() } });
+    if (!result.matchedCount && !await DataExport.exists(filter)) return res.sendStatus(404);
+    return res.sendStatus(204);
+  } catch (error) { next(error); }
+});
 
 router.post('/', requireAuth, async (req, res, next) => {
   try {

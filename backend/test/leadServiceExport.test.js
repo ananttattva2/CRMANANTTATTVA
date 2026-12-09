@@ -68,6 +68,7 @@ test('the directory Excel export writes both services and the three requested st
   let workbook;
   await vm.runInNewContext(`${source}\nexportExcel();`, {
     leadServiceExportRecords,
+    closureRules: require('../../shared/leadPoClosure.cjs'),
     onExportAll: async () => [{ company: '20 MICRONS LIMITED', leadCode: 'ATPL-LEAD-0391', createdAt: '2026-01-15T10:00:00.000Z', serviceSelections: [
       { assignedServiceId: 'brand', applicantType: 'PIBO', subApplicantType: 'Brand Owner', servicesOffered: 'Annual Return Filling', firstAnnualReturnYearApplicable: '2025-26' },
       { assignedServiceId: 'import', applicantType: 'PIBO', subApplicantType: 'Importer', servicesOffered: 'Annual Return Filling', firstAnnualReturnYearApplicable: '2025-26' }

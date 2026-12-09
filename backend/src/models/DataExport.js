@@ -13,6 +13,9 @@ const schema = new mongoose.Schema({
   emailAttempts: { type: Number, default: 0 },
   emailErrors: [String],
   lastEmailAttemptAt: Date,
+  downloadStartedAt: Date,
   notificationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Notification' }
 }, { timestamps: true });
+schema.index({ status: 1, _id: -1 });
+schema.index({ userId: 1, status: 1, _id: -1 });
 module.exports = mongoose.model('DataExport', schema);

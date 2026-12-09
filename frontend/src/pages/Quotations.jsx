@@ -1,3 +1,4 @@
+import { exportWithReason } from '../utils/dataExport.mjs';
 import cancellationAmounts from '../../../shared/quotationCancellation.cjs';
 import CompanyQuotationHistory, { CreditRequestButton, QuotationServiceCounts } from '../features/eprCredit/CompanyQuotationHistory';
 import CountUp from 'react-countup';
@@ -1360,6 +1361,40 @@ export default function Quotations() {
     return category;
   }
 
+  async function downloadQuotationExcel() {
+    const records = groupedView ? groupedQuotations : allQuotations;
+    const workbook = XLSX.utils.book_new();
+    const quotationsSheet = records.map(row => ({
+      'Quotation no.': row.quotationNumber,
+      'Lead code': row.leadCode || row.businessLeadCode,
+      Company: row.companyName || row.leadDetails?.companyName,
+      Contact: row.leadDetails?.contactPerson,
+      'Quotation date': formatDisplayDate(row.quotationDate),
+      'Valid until': formatDisplayDate(row.validUntil),
+      Status: row.status,
+      'Service status': row.serviceState,
+      'Prepared by': row.preparedByName || row.createdByName,
+      'Assigned user': row.assignedUserName,
+      'Grand total (INR)': row.grandTotal
+    }));
+    const services = records.flatMap(row => (row.serviceSummary?.items || row.items || []).map(item => ({
+      'Quotation no.': row.quotationNumber,
+      'Service category': item.serviceCategory || item.eprCategory,
+      Service: item.servicesOffered || item.applicableService,
+      'Business category': item.businessCategory,
+      'Financial year': item.servicesForYear || item.financialYear,
+      Unit: item.unit,
+      'Basic amount (INR)': item.basicAmount
+    })));
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(quotationsSheet), 'Quotations');
+    if (services.length) XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(services), 'Services');
+    try {
+      await exportWithReason('Quotations.xlsx', () => XLSX.writeFile(workbook, 'Quotations.xlsx'));
+    } catch {
+      setError('Unable to export quotations. Please try again.');
+    }
+  }
+
   function showQuotationList() {
     setViewMode('list');
     setDetailQuotation(null);
@@ -2222,6 +2257,7 @@ export default function Quotations() {
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={downloadQuotationExcel} disabled={!listTotal} className="h-11 rounded-lg border border-emerald-200 bg-white px-4 text-sm font-black text-emerald-700 disabled:opacity-50">Export Excel</button>
               <input value={String(query ?? '')} onChange={(event) => setQuery(event.target.value)} placeholder="Quotation, company, lead or contact..." className="h-11 w-64 rounded-lg border border-slate-200 bg-white px-4 text-sm font-bold outline-none placeholder:text-slate-400 focus:border-blue-300 focus:ring-4 focus:ring-blue-100" />
               <select value={validityFilter} onChange={(event) => setValidityFilter(event.target.value)} className="h-11 rounded-lg border border-slate-200 bg-white px-3 text-sm font-bold text-slate-600"><option value="">Any validity</option><option value="valid">Valid</option><option value="expired">Expired</option></select>
               {canApproveQuotation && <select value={userFilter} onChange={(event) => setUserFilter(event.target.value)} className="h-11 w-60 rounded-lg border border-slate-200 bg-white px-4 text-sm font-bold text-slate-600 outline-none focus:border-blue-300 focus:ring-4 focus:ring-blue-100">

@@ -37,6 +37,7 @@ const HelpYourself = lazy(() => import('./pages/HelpYourself'))
 const SupportTickets = lazy(() => import('./pages/SupportTickets'))
 const InternalTickets = lazy(() => import('./pages/InternalTickets'))
 const SuperAdminDashboard = lazy(() => import('./pages/SuperAdminDashboard'))
+const DownloadHistory = lazy(() => import('./pages/DownloadHistory'))
 const ActivityLogs = lazy(() => import('./pages/ActivityLogs'))
 const SalesManagementDashboard = lazy(() => import('./pages/SalesManagementDashboard'))
 const ClientDailyMIS = lazy(() => import('./pages/ClientDailyMIS'))
@@ -150,6 +151,7 @@ function App(){
         <Route path="/mis/complete" element={<ProtectedRoute allowedRoles={['admin', 'superadmin', 'manager', 'operation head', 'operations head']}><SuperAdminDashboard misPage /></ProtectedRoute>} />
         <Route path="/mis/client-daily" element={<ProtectedRoute allowedRoles={['admin', 'superadmin', 'manager', 'operation head', 'operations head']}><ClientDailyMIS /></ProtectedRoute>} />
         <Route path="/mis/sales-management" element={<Navigate to="/mis" replace />} />
+        <Route path="/dashboard/download-history" element={<ProtectedRoute><DownloadHistory/></ProtectedRoute>} />
         <Route path="/dashboard/activity-logs" element={<ProtectedRoute allowedRoles={['admin', 'superadmin']}><ActivityLogs/></ProtectedRoute>} />
         <Route path="/legal" element={<ProtectedRoute><Legal/></ProtectedRoute>} />
         <Route path="/overall-dashboard" element={<ProtectedRoute><OverallDashboard/></ProtectedRoute>} />

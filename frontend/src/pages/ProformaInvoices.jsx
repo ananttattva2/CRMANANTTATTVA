@@ -295,6 +295,41 @@ export default function ProformaInvoices() {
     finally { setSaving(false) }
   }
 
+  async function downloadInvoiceExcel() {
+    setDownloadError('')
+    try {
+      const XLSX = await import('xlsx')
+      const workbook = XLSX.utils.book_new()
+      const invoices = rows.map(row => ({
+        'Proforma no.': row.proformaNumber,
+        'Quotation no.': row.quotationNumber,
+        'Lead code': row.leadCode,
+        'PO number': firstDistinctPoNumber([{ poNumber: row.poNumber }, ...(row.poYearRows || [])], row.quotationNumber),
+        Company: row.companyName,
+        'Invoice date': displayDate(row.invoiceDate),
+        'Valid until': displayDate(row.validUntil),
+        Status: row.status,
+        'Created by': row.createdBy?.name || row.createdBy?.email,
+        'Payment percentage': row.paymentPercentage,
+        'GST (INR)': gstAmount(row),
+        'Grand total (INR)': row.grandTotal ?? totalWithGst(row)
+      }))
+      const items = rows.flatMap(row => (row.items || []).map(item => ({
+        'Proforma no.': row.proformaNumber,
+        'Service category': item.serviceCategory || item.eprCategory,
+        Service: item.servicesOffered || item.applicableService,
+        'Financial year': item.servicesForYear || item.financialYear,
+        Unit: item.unit,
+        'Basic amount (INR)': item.basicAmount
+      })))
+      XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(invoices), 'Proforma Invoices')
+      if (items.length) XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(items), 'Services')
+      await exportWithReason('Proforma-Invoices.xlsx', () => XLSX.writeFile(workbook, 'Proforma-Invoices.xlsx'))
+    } catch {
+      setDownloadError('Unable to export proforma invoices. Please try again.')
+    }
+  }
+
   async function downloadProforma(row) {
     setDownloadError('')
     const filename = `${String(row.proformaNumber || 'proforma-invoice').replace(/[^a-z0-9._-]+/gi, '-')}.pdf`
@@ -332,7 +367,7 @@ export default function ProformaInvoices() {
     </section>}
 
     <div role="tabpanel" hidden={activeTab !== 'saved'}>
-    <section className="mt-7 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm"><header className="flex items-center justify-between border-b p-5"><div><h2 className="text-xl font-black">Saved Proforma Invoices</h2><p className="text-sm font-semibold text-slate-500">{rows.length} records stored in CRM database</p></div></header><div className="overflow-x-auto"><table className="w-full min-w-[1050px] text-left text-sm"><thead className="bg-slate-100 text-xs uppercase text-slate-500"><tr>{['Proforma No.', 'Quotation No.', 'PO Number', 'Company', 'Date', 'Amount', 'Status', 'Actions'].map((h) => <th key={h} className="p-4">{h}</th>)}</tr></thead><tbody>{rows.map((row) => <tr key={row._id} className="border-b transition hover:bg-emerald-50/30"><td className="p-4 font-black text-emerald-700">{row.proformaNumber}</td><td className="p-4 font-bold">{row.quotationNumber}</td><td className="p-4 font-bold">{firstDistinctPoNumber([{ poNumber: row.poNumber }, ...(row.poYearRows || [])], row.quotationNumber) || 'NA'}</td><td className="p-4 font-black">{row.companyName}</td><td className="p-4">{String(row.invoiceDate || '').slice(0, 10)}</td><td className="p-4 font-black">{money(row.grandTotal)}</td><td className="p-4"><span className="rounded-full bg-emerald-50 px-3 py-1 font-black text-emerald-700">{row.status}</span></td><td className="p-4"><div className="flex gap-2"><button title="View details" onClick={() => { setDownloadError(''); setDetailRow(row) }} className="grid h-9 w-9 place-items-center rounded-lg border border-emerald-200 text-emerald-700 hover:bg-emerald-50"><Eye className="h-4 w-4" /></button><button title="Download PDF" onClick={() => downloadProforma(row)} className="grid h-9 w-9 place-items-center rounded-lg border border-sky-200 text-sky-700 hover:bg-sky-50"><Download className="h-4 w-4" /></button>{!row.historicalImport && remainingPercentage(row) > 0 && row.status !== 'cancelled' && <button onClick={() => { edit({ ...row, paymentPercentage: remainingPercentage(row), paymentStage: 'later', invoiceDate: new Date().toISOString().slice(0, 10) }); setEditingId(''); setNotice('Balance payment loaded. Verify the remaining percentage before saving a new invoice.'); }} className="rounded-lg border border-emerald-200 px-3 py-2 font-black text-emerald-700">Create Balance Invoice</button>}{!row.historicalImport && <button onClick={() => edit(row)} className="rounded-lg border border-orange-200 px-3 py-2 font-black text-orange-600 hover:bg-orange-50">Edit</button>}<button type="button" disabled={row.status === 'cancelled'} onClick={() => setEmailInvoice(row)} className="rounded-lg bg-emerald-700 px-3 py-2 font-bold text-white hover:bg-emerald-800 disabled:opacity-40">Send Email</button></div></td></tr>)}{!rows.length && <tr><td colSpan="8" className="p-12 text-center font-bold text-slate-400">{loading ? 'Loading…' : 'No Proforma Invoices created yet.'}</td></tr>}</tbody></table></div></section>
+    <section className="mt-7 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm"><header className="flex items-center justify-between border-b p-5"><div><h2 className="text-xl font-black">Saved Proforma Invoices</h2><p className="text-sm font-semibold text-slate-500">{rows.length} records stored in CRM database</p></div><button type="button" disabled={loading || !rows.length} onClick={downloadInvoiceExcel} className="rounded-lg border border-emerald-200 px-4 py-2 font-bold text-emerald-700 disabled:opacity-50">Export Excel</button></header><div className="overflow-x-auto"><table className="w-full min-w-[1050px] text-left text-sm"><thead className="bg-slate-100 text-xs uppercase text-slate-500"><tr>{['Proforma No.', 'Quotation No.', 'PO Number', 'Company', 'Date', 'Amount', 'Status', 'Actions'].map((h) => <th key={h} className="p-4">{h}</th>)}</tr></thead><tbody>{rows.map((row) => <tr key={row._id} className="border-b transition hover:bg-emerald-50/30"><td className="p-4 font-black text-emerald-700">{row.proformaNumber}</td><td className="p-4 font-bold">{row.quotationNumber}</td><td className="p-4 font-bold">{firstDistinctPoNumber([{ poNumber: row.poNumber }, ...(row.poYearRows || [])], row.quotationNumber) || 'NA'}</td><td className="p-4 font-black">{row.companyName}</td><td className="p-4">{String(row.invoiceDate || '').slice(0, 10)}</td><td className="p-4 font-black">{money(row.grandTotal)}</td><td className="p-4"><span className="rounded-full bg-emerald-50 px-3 py-1 font-black text-emerald-700">{row.status}</span></td><td className="p-4"><div className="flex gap-2"><button title="View details" onClick={() => { setDownloadError(''); setDetailRow(row) }} className="grid h-9 w-9 place-items-center rounded-lg border border-emerald-200 text-emerald-700 hover:bg-emerald-50"><Eye className="h-4 w-4" /></button><button title="Download PDF" onClick={() => downloadProforma(row)} className="grid h-9 w-9 place-items-center rounded-lg border border-sky-200 text-sky-700 hover:bg-sky-50"><Download className="h-4 w-4" /></button>{!row.historicalImport && remainingPercentage(row) > 0 && row.status !== 'cancelled' && <button onClick={() => { edit({ ...row, paymentPercentage: remainingPercentage(row), paymentStage: 'later', invoiceDate: new Date().toISOString().slice(0, 10) }); setEditingId(''); setNotice('Balance payment loaded. Verify the remaining percentage before saving a new invoice.'); }} className="rounded-lg border border-emerald-200 px-3 py-2 font-black text-emerald-700">Create Balance Invoice</button>}{!row.historicalImport && <button onClick={() => edit(row)} className="rounded-lg border border-orange-200 px-3 py-2 font-black text-orange-600 hover:bg-orange-50">Edit</button>}<button type="button" disabled={row.status === 'cancelled'} onClick={() => setEmailInvoice(row)} className="rounded-lg bg-emerald-700 px-3 py-2 font-bold text-white hover:bg-emerald-800 disabled:opacity-40">Send Email</button></div></td></tr>)}{!rows.length && <tr><td colSpan="8" className="p-12 text-center font-bold text-slate-400">{loading ? 'Loading…' : 'No Proforma Invoices created yet.'}</td></tr>}</tbody></table></div></section>
     </div>
     {emailInvoice && <InvoiceEmailDialog key={emailInvoice._id} invoice={emailInvoice} onClose={() => setEmailInvoice(null)} onSent={message => { setEmailInvoice(null); setNotice(message) }} />}
     {detailRow && <ProformaDetail row={detailRow} onClose={() => { setDetailRow(null); setDownloadError('') }} onEdit={(row) => { setDetailRow(null); edit(row) }} onDownload={downloadProforma} downloadError={downloadError} />}
