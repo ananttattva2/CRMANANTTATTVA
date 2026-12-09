@@ -27,3 +27,13 @@ test('Cold Lead edit rejects invalid contact details and duplicate identities',a
  const invalid=await run(harness({body:{email:'invalid'}}));assert.equal(invalid.res.code,400);
  const duplicate=await run(harness({body:{companyName:'Other Company'},duplicate:{code:'existing'}}));assert.equal(duplicate.res.code,409);assert.equal(duplicate.updates.length,0);
 });
+
+
+test('Hot Lead lookup carries the exact duplicate ID and resets stale directory filters',()=>{
+ const source=fs.readFileSync(path.resolve(__dirname,'../../frontend/src/pages/LeadGeneration.jsx'),'utf8');
+ const body=source.match(/function openHotLeadSearch\(code\) \{[\s\S]*?\n  \}/)?.[0];assert.ok(body);
+ const calls={};const context=Object.fromEntries(['setQuery','setStatusFilter','setStaffFilter','setMetricFilter','setPage','setWorkspaceTab'].map(key=>[key,value=>calls[key]=value]));
+ vm.runInNewContext(body+';openHotLeadSearch(" ATPL-LEAD-0658 ")',context);
+ assert.equal(calls.setQuery,'ATPL-LEAD-0658');assert.equal(calls.setWorkspaceTab,'leads');assert.equal(calls.setPage,1);
+ assert.equal(calls.setStatusFilter,'');assert.equal(calls.setStaffFilter,'');assert.equal(calls.setMetricFilter,'');
+});
