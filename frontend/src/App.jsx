@@ -1,3 +1,4 @@
+const MicrosoftTeamsIntegration = lazy(() => import('./pages/MicrosoftTeamsIntegration'))
 const ClientDataWorkspace = lazy(() => import('./pages/ClientDataWorkspace'))
 const RegistrationWorkspace = lazy(() => import('./pages/RegistrationWorkspace'))
 import React, { Suspense, lazy, useEffect } from 'react'
@@ -171,6 +172,7 @@ function App(){
         <Route path="/calendar" element={<ProtectedRoute><CalendarTodo/></ProtectedRoute>} />
         <Route path="/documents" element={<ProtectedRoute><DocumentsLibrary/></ProtectedRoute>} />
         <Route path="/document-viewer" element={<ProtectedRoute><DocumentViewer/></ProtectedRoute>} />
+        <Route path="/integrations/teams" element={<ProtectedRoute><MicrosoftTeamsIntegration/></ProtectedRoute>} />
         <Route path="/assistant" element={<ProtectedRoute><AssistantPage/></ProtectedRoute>} />
         <Route path="/sales/lead-pipeline" element={<ProtectedRoute><LeadPipeline/></ProtectedRoute>} />
         <Route path="/sales/lead-generation" element={<ProtectedRoute><LeadGeneration/></ProtectedRoute>} />

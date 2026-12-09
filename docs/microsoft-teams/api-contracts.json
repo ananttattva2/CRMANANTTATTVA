@@ -1,0 +1,60 @@
+{
+  "note": "Examples only. Bind actual Flow dynamic values; never paste secrets into these files.",
+  "claimNotification": {
+    "method": "POST",
+    "path": "/api/integrations/microsoft-teams/worker/claim",
+    "body": {
+      "kind": "notification",
+      "flowRunId": "WORKFLOW_RUN_NAME"
+    }
+  },
+  "claimApproval": {
+    "method": "POST",
+    "path": "/api/integrations/microsoft-teams/worker/claim",
+    "body": {
+      "kind": "approval",
+      "flowRunId": "WORKFLOW_RUN_NAME"
+    }
+  },
+  "ackPosted": {
+    "method": "POST",
+    "path": "/api/integrations/microsoft-teams/worker/ack",
+    "body": {
+      "deliveryId": "FROM_CLAIM",
+      "claimId": "FROM_CLAIM",
+      "flowRunId": "FROM_CLAIM",
+      "outcome": "posted",
+      "messageId": "FROM_TEAMS_POST_RESULT"
+    }
+  },
+  "ackUnknown": {
+    "method": "POST",
+    "path": "/api/integrations/microsoft-teams/worker/ack",
+    "body": {
+      "deliveryId": "FROM_CLAIM",
+      "claimId": "FROM_CLAIM",
+      "flowRunId": "FROM_CLAIM",
+      "outcome": "unknown"
+    }
+  },
+  "approvalResponse": {
+    "method": "POST",
+    "path": "/api/integrations/microsoft-teams/worker/respond",
+    "body": {
+      "requestId": "FROM_CLAIM_APPROVAL_BINDING",
+      "nonce": "FROM_CLAIM_APPROVAL_BINDING",
+      "flowRunId": "FROM_CLAIM",
+      "responderObjectId": "FROM_AUTHENTICATED_TEAMS_CONNECTOR_RESPONDER_NOT_CARD_DATA",
+      "decision": "APPROVED_OR_REJECTED_FROM_RESPONSE_DATA",
+      "remarks": "FROM_RESPONSE_DATA_MAX_500_CHARACTERS",
+      "messageId": "FROM_TEAMS_RESPONSE_RESULT"
+    }
+  },
+  "authentication": "Microsoft Entra v2 app-only access token with CRM.Teams.Worker; never a CRM JWT or raw webhook secret",
+  "safeRetryOutcomes": [
+    "AUTH_REJECTED",
+    "THROTTLED_BEFORE_POST",
+    "CONFIG_REJECTED_BEFORE_POST"
+  ],
+  "safeRetryWarning": "Use pre-post outcomes only when the connector conclusively rejected before any post. All timeouts, 5xx, lost replies and uncertain results must use unknown."
+}

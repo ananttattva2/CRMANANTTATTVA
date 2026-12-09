@@ -1,0 +1,78 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": [
+    "deliveryId",
+    "claimId",
+    "flowRunId",
+    "kind",
+    "target",
+    "card",
+    "test"
+  ],
+  "properties": {
+    "deliveryId": {
+      "type": "string"
+    },
+    "claimId": {
+      "type": "string"
+    },
+    "flowRunId": {
+      "type": "string"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "report",
+        "event",
+        "document",
+        "approval"
+      ]
+    },
+    "test": {
+      "type": "boolean"
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "channel",
+            "user"
+          ]
+        },
+        "teamId": {
+          "type": "string"
+        },
+        "channelId": {
+          "type": "string"
+        },
+        "objectId": {
+          "type": "string"
+        },
+        "upn": {
+          "type": "string"
+        }
+      }
+    },
+    "card": {
+      "type": "object"
+    },
+    "approvalBinding": {
+      "type": "object",
+      "required": [
+        "requestId",
+        "nonce"
+      ],
+      "properties": {
+        "requestId": {
+          "type": "string"
+        },
+        "nonce": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

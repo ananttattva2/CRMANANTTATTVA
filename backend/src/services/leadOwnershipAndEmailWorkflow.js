@@ -221,7 +221,11 @@ async function runLeadOwnershipAndEmailWorkflow(now = Date.now()) {
 function startLeadOwnershipAndEmailScheduler() {
   if (started) return;
   started = true;
-  const run = () => runLeadOwnershipAndEmailWorkflow().catch(error => console.error('Lead ownership/email workflow failed', { name: error.name, message: error.message }));
+  const run = () => {
+    runLeadOwnershipAndEmailWorkflow().catch(error => console.error('Lead ownership/email workflow failed', { name: error.name, message: error.message }));
+    // Reuse this existing background tick; Teams has no second report scheduler.
+    require('./microsoftTeams/automation').runTeamsAutomation().catch(() => console.warn('Teams automation unavailable', { code: 'TEAMS_SCAN_FAILED' }));
+  };
   setTimeout(run, 15000);
   setInterval(run, 60000);
 }
