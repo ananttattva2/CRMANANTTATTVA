@@ -1100,6 +1100,7 @@ function pendingClientDisplayContext(client = {}, userNames = new Map()) {
   const basic = client.data?.basic || {};
   const snapshot = client.data?.selectedLeadSnapshot || {};
   return {
+    assignedServiceId,
     assignedStaff: assignedStaff || '-', serviceOffered: serviceOffered || '-',
     applicantType: basic.applicantType || snapshot.applicantType || snapshot.piboParent || service.applicantType || service.piboParent || lead.applicantType || lead.piboParent || '-',
     subApplicantType: basic.subApplicantType || basic.piboCategory || snapshot.subApplicantType || snapshot.piboCategory || service.subApplicantType || service.piboCategory || lead.subApplicantType || lead.piboCategory || '-',

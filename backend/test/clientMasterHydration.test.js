@@ -1,5 +1,29 @@
 const test=require('node:test');const assert=require('node:assert/strict');
 const{hydrateClientData,resolveHydratedClientData}=require('../src/services/clientMasterHydration');
+const {resolveReviewServiceId}=require('../src/services/clientReviewServiceContext');
+
+test('review uses saved service fields instead of stale legacy overview and empty documents',()=>{
+ const record={_id:'review',data:{companyOverview:{companyName:'Old name'},compliance:{},serviceDetailsByAssignedServiceId:{annual:{companyOverview:{companyName:'Saved name',companySummary:'Saved summary',productName:'Containers'},compliance:{gstNumber:'SAVED-GST'},cte:{plantWiseDetails:[{plantName:'Saved plant'}]}}}}};
+ for(const requested of ['', 'annual']) {
+  const result=hydrateClientData(record,[],resolveReviewServiceId(record,requested));
+  assert.equal(result.companyOverview.companyName,'Saved name');
+  assert.equal(result.companyOverview.companySummary,'Saved summary');
+  assert.equal(result.companyOverview.productName,'Containers');
+  assert.equal(result.compliance.gstNumber,'SAVED-GST');
+  assert.equal(result.cte.plantWiseDetails[0].plantName,'Saved plant');
+ }
+ assert.equal(record.data.companyOverview.companyName,'Old name');
+});
+test('review refuses conflicting, unknown and ambiguous service contexts',()=>{
+ const data={serviceDetailsByAssignedServiceId:{annual:{},registration:{}}};
+ assert.throws(()=>resolveReviewServiceId({assignedServiceId:'annual',data},'registration'),/does not match/);
+ assert.throws(()=>resolveReviewServiceId({data},'unknown'),/does not belong/);
+ assert.throws(()=>resolveReviewServiceId({data}),/Select the assigned service/);
+ assert.throws(()=>resolveReviewServiceId({data},['annual']),/Invalid/);
+ assert.equal(resolveReviewServiceId({data},'annual'),'annual');
+ assert.equal(resolveReviewServiceId({data:{}}),'');
+ assert.equal(resolveReviewServiceId({data:{assignedServiceId:'annual'}}),'annual');
+});
 const legacy={_id:'old',selectedLead:'lead',workflowStatus:'submitted',data:{basic:{piboCategory:'Producer',eprCategory:'Plastic'},companyOverview:{companySummary:'Saved summary'},registeredAddress:{address1:'Saved address'},compliance:{gstNumber:'TEST-GST',gstFile:{url:'https://example.test/file.pdf'}},cte:{plantWiseDetails:[{plantName:'Plant',ctoOrderNo:'CTO'}]},msmeRows:[{status:'Small'}],cpcb:{ceprUserId:'producer-test-login'}}};
 const draft={_id:'new',selectedLead:'lead',assignedServiceId:'annual',workflowStatus:'draft',data:{basic:{piboCategory:'Producer',eprCategory:'Plastic',servicesOffered:'Annual Return'},registeredAddress:{address1:''},companyOverview:{companySummary:''},compliance:{},msmeRows:[],adminControls:{approvalStatus:'PENDING'}}};
 test('sparse service draft restores saved legacy form sections without changing record identity or service',()=>{

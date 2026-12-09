@@ -1,10 +1,11 @@
+const { resolveReviewServiceId } = require('../services/clientReviewServiceContext');
 const { resolveHydratedClientData } = require('../services/clientMasterHydration');
 const mongoose = require('mongoose');
 const Client = require('../models/Client');
 const PendingApproval = require('../models/PendingApproval');
 const ClientComplianceReview = require('../models/ClientComplianceReview');
 const { notifyClientApprovalDecision } = require('../services/clientApprovalDecisionNotifications');
-const { getAssignedServiceId, resolveClientMasterData } = require('../services/clientMasterResolver');
+const { resolveClientMasterData } = require('../services/clientMasterResolver');
 const { analyzeClientMasterData } = require('../services/userProductivityReport');
 const { CLIENT_CORRECTION_DEADLINE_POLICY, addClientCorrectionHours } = require('../utils/clientCorrectionDeadline');
 const { syncClientReviewReminderState } = require('../services/clientReviewReminderLifecycle');
@@ -66,7 +67,10 @@ async function getOrCreateReview(clientId) {
 exports.getReview = async (req, res) => {
   const client = await readClient(req.params.id);
   if (!client) return res.status(404).json({ error: 'Client Master not found' });
-  client.data = await resolveHydratedClientData(client, getAssignedServiceId(client));
+  let serviceId;
+  try { serviceId = resolveReviewServiceId(client, req.query?.assignedServiceId); }
+  catch (error) { return res.status(409).json({ error: error.message }); }
+  client.data = await resolveHydratedClientData(client, serviceId);
   const review = await getOrCreateReview(client._id);
   await review.populate([{ path: 'assignedReviewer', select: 'name email' }, { path: 'sections.reviewedBy', select: 'name email' }, { path: 'history.actionBy', select: 'name email' }]);
   return res.json({ client, review, progress: progress(review.sections), completionBySection: completionByReviewSection(client.data) });

@@ -1586,7 +1586,9 @@ export default function PendingApproval({ embedded = false, companyOnly = false 
 
   function openClientMaster(row) {
     if (!row?.id) return;
-    navigate(`/pending-approval/clients/${row.id}/review`);
+    const serviceId = String(row.assignedServiceId || row.payload?.assignedServiceId || '').trim();
+    const query = serviceId ? `?${new URLSearchParams({ assignedServiceId: serviceId })}` : '';
+    navigate(`/pending-approval/clients/${row.id}/review${query}`);
   }
 
   function openClientMasterPage(row) {

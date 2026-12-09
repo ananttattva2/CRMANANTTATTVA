@@ -3,6 +3,42 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
+test('review endpoint returns persisted scoped fields and refuses another assignment before reading reviews', async () => {
+  const Client = require('../src/models/Client');
+  const Review = require('../src/models/ClientComplianceReview');
+  const controller = require('../src/controllers/clientComplianceReviewController');
+  const original = { findById: Client.findById, findOne: Review.findOne };
+  let reads = 0;
+  Client.findById = () => ({ populate() { return this; }, async lean() {
+    return { _id: '000000000000000000000001', assignedServiceId: 'annual', data: {
+      companyOverview: { companyName: 'Stale root' },
+      serviceDetailsByAssignedServiceId: { annual: {
+        companyOverview: { companyName: 'Saved company', companySummary: 'Saved summary', productName: 'Saved product' },
+        compliance: { gstNumber: 'Saved GST' }
+      } }
+    } };
+  } });
+  Review.findOne = async () => { reads++; return {
+    sections: ['companyOverview','basic','addressDetails','documents','cteCtoCca','cpcbCredentials','cpcbScreenshots','processFlowDiagrams','authorizedPersons'].map(key => ({ key, status: 'CHANGES_REQUIRED', remarks: 'Existing review' })),
+    async populate() {}
+  }; };
+  const response = () => ({ code: 200, status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } });
+  try {
+    const res = response();
+    await controller.getReview({ params: { id: '000000000000000000000001' }, query: { assignedServiceId: 'annual' } }, res);
+    assert.equal(res.code, 200);
+    assert.equal(res.body.client.data.companyOverview.companySummary, 'Saved summary');
+    assert.equal(res.body.client.data.companyOverview.companyName, 'Saved company');
+    assert.equal(res.body.client.data.compliance.gstNumber, 'Saved GST');
+    assert.ok(res.body.completionBySection.companyOverview > 0);
+    assert.equal(res.body.review.sections[0].status, 'CHANGES_REQUIRED');
+    const rejected = response();
+    await controller.getReview({ params: { id: '000000000000000000000001' }, query: { assignedServiceId: 'other' } }, rejected);
+    assert.equal(rejected.code, 409);
+    assert.equal(reads, 1);
+  } finally { Client.findById = original.findById; Review.findOne = original.findOne; }
+});
+
 test('Client Master approval requires a complete tab-wise compliance review', () => {
   const controller = fs.readFileSync(path.join(__dirname, '../src/controllers/clientController.js'), 'utf8');
   const reviewController = fs.readFileSync(path.join(__dirname, '../src/controllers/clientComplianceReviewController.js'), 'utf8');
@@ -89,7 +125,7 @@ test('dashboard brand identifies the e-connect workspace', () => {
 test('compliance review resolves the same assigned-service data used by Client Master', () => {
   const reviewController = fs.readFileSync(path.join(__dirname, '../src/controllers/clientComplianceReviewController.js'), 'utf8');
   const workspace = fs.readFileSync(path.join(__dirname, '../../frontend/src/pages/ClientComplianceReview.jsx'), 'utf8');
-  assert.match(reviewController, /resolveHydratedClientData\(client, getAssignedServiceId\(client\)\)/);
+  assert.match(reviewController, /resolveHydratedClientData\(client, serviceId\)/);
   assert.match(reviewController, /completionBySection: completionByReviewSection\(client\.data\)/);
   assert.match(reviewController, /analyzeClientMasterData\(data\)/);
   assert.match(workspace, /payload\?\.completionBySection\?\.\[section\.key\]/);

@@ -1,7 +1,7 @@
 import productQuantity from '../../../shared/productQuantity.cjs'
 const { needsPieceWeight, formatMtPerYear } = productQuantity
 import React, { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, ArrowLeft, Building2, Camera, CheckCircle2, ChevronRight, ExternalLink, Eye, EyeOff, FileCheck2, FileText, Image as ImageIcon, KeyRound, Loader2, MapPin, RotateCcw, Save, Scale, Settings, ShieldCheck, UserRound, XCircle } from 'lucide-react'
 import DashboardShell from '../components/dashboard/DashboardShell'
 import { getMsmeRows } from '../features/clientMaster/clientMaster.utils'
@@ -239,14 +239,16 @@ function complianceHeaderMetadata(client = {}) {
 export default function ClientComplianceReview({ defaultAr = false }) {
   const [workspaceTab, setWorkspaceTab] = useState(defaultAr ? 'ar' : 'company')
   const { clientId } = useParams(); const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const assignedServiceId = searchParams.get('assignedServiceId') || ''
   const [currentUser] = useState(() => JSON.parse(localStorage.getItem('user') || 'null'))
   const [payload, setPayload] = useState(null); const [activeKey, setActiveKey] = useState('companyOverview')
   const [draft, setDraft] = useState({ status: 'VERIFIED', remarks: '' }); const [finalRemarks, setFinalRemarks] = useState('')
   const [approvalPrompt, setApprovalPrompt] = useState(false)
   const [loading, setLoading] = useState(true); const [saving, setSaving] = useState(''); const [error, setError] = useState(''); const [notice, setNotice] = useState('')
-  const load = async () => { setLoading(true); setError(''); try { const response = await api.get(API_ENDPOINTS.clients.complianceReview(clientId)); setPayload(response.data || response) } catch (err) { setError(err?.response?.data?.error || 'Unable to load compliance verification.') } finally { setLoading(false) } }
+  const load = async () => { setLoading(true); setError(''); try { const response = await api.get(API_ENDPOINTS.clients.complianceReview(clientId), { params: assignedServiceId ? { assignedServiceId } : {} }); setPayload(response.data || response) } catch (err) { setPayload(null); setError(err?.response?.data?.error || 'Unable to load compliance verification.') } finally { setLoading(false) } }
   const canCompanyReview = hasAnyRole(currentUser, ['admin', 'superadmin', 'compliance'])
-  useEffect(() => { if (canCompanyReview) load(); else setLoading(false) }, [clientId, canCompanyReview])
+  useEffect(() => { if (canCompanyReview) load(); else setLoading(false) }, [clientId, assignedServiceId, canCompanyReview])
   const activeSection = payload?.review?.sections?.find((item) => item.key === activeKey)
   useEffect(() => { setDraft({ status: activeSection?.status === 'NOT_REVIEWED' ? 'VERIFIED' : activeSection?.status || 'VERIFIED', remarks: activeSection?.remarks || '' }) }, [activeSection?.key, activeSection?.status, activeSection?.remarks])
   const fields = useMemo(() => fieldsFor(payload?.client?.data || {}, activeKey), [payload?.client?.data, activeKey])
@@ -261,6 +263,7 @@ export default function ClientComplianceReview({ defaultAr = false }) {
     <div className="ar-tabs" role="tablist" aria-label="Compliance review type">{[['company','Company Details'],['ar','AR Client']].map(([key,label]) => <button type="button" role="tab" id={`compliance-tab-${key}`} key={key} disabled={key === 'company' && !canCompanyReview} aria-controls="compliance-review-panel" tabIndex={workspaceTab === key ? 0 : -1} aria-selected={workspaceTab === key} onClick={() => setWorkspaceTab(key)} onKeyDown={(event) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) { event.preventDefault(); if (!canCompanyReview) return; const next = event.key === 'Home' ? 'company' : event.key === 'End' ? 'ar' : key === 'company' ? 'ar' : 'company'; setWorkspaceTab(next); document.getElementById(`compliance-tab-${next}`)?.focus() } }}>{label}</button>)}</div>
     <div id="compliance-review-panel" role="tabpanel" className="space-y-4" aria-labelledby={`compliance-tab-${workspaceTab}`}>
     {workspaceTab === 'ar' ? <ArComplianceWorkspace clientId={clientId} /> : <>
+    <div className="flex items-center justify-between gap-3 text-xs text-slate-600"><span>Review shows saved Client Master data. Save Draft or Submit changes in Client Master before refreshing.</span><button type="button" onClick={load} disabled={Boolean(saving)} className="shrink-0 rounded-lg border border-emerald-200 bg-white px-3 py-2 font-bold text-emerald-800">Refresh saved data</button></div>
     <header className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_12px_35px_rgba(15,23,42,.07)]"><div className="flex flex-wrap items-start justify-between gap-4"><div className="flex gap-3"><button type="button" onClick={() => navigate('/pending-approval')} className="grid h-11 w-11 place-items-center rounded-xl border border-slate-200 bg-white shadow-sm"><ArrowLeft className="h-5 w-5" /></button><div><p className="text-[10px] font-black uppercase tracking-[.2em] text-emerald-700">Compliance Verification Workspace</p><h1 className="mt-1 text-2xl font-black text-slate-950">{clientName}</h1><p className="mt-1 text-sm font-semibold text-slate-500">{payload?.client?.selectedLead?.leadCode || 'Direct Client Master'} · Submitted by {payload?.client?.createdBy?.name || payload?.client?.createdBy?.email || '-'}</p></div></div><div className="flex min-w-72 items-center gap-3 rounded-2xl border border-emerald-100 bg-emerald-50 p-4"><span className="grid h-11 w-11 place-items-center rounded-xl bg-white text-emerald-700 shadow-sm"><ShieldCheck className="h-6 w-6" /></span><div className="min-w-0 flex-1"><div className="flex justify-between text-xs font-black text-emerald-900"><span>Verification Progress</span><span>{payload?.progress?.percentage || 0}%</span></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-white"><div className="h-full rounded-full bg-emerald-600 transition-all" style={{ width: `${payload?.progress?.percentage || 0}%` }} /></div><p className="mt-2 text-xs font-bold text-slate-600">{payload?.progress?.reviewed || 0}/{payload?.progress?.total || 9} tabs verified · {payload?.progress?.issues || 0} issues</p></div></div></div></header>
     <section className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white px-5 py-3 shadow-sm">{[['Applicant Type', headerMetadata.applicantTypes], ['Sub Applicant Type', headerMetadata.subApplicantTypes], ['Application Type', headerMetadata.applicationTypes]].map(([label, values]) => <span key={label} className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700"><b className="text-slate-950">{label}:</b> {values.join(', ') || '-'}</span>)}</section>
     {(error || notice) && <div className={`rounded-xl border p-3 text-sm font-bold ${error ? 'border-rose-200 bg-rose-50 text-rose-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}>{error || notice}</div>}
