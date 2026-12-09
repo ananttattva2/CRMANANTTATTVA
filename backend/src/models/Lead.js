@@ -19,8 +19,8 @@ const LeadSchema = new mongoose.Schema({
   company: { type: String, trim: true },
   industryType: { type: String, trim: true },
   eprCategory: { type: String, trim: true },
-  piboParent: { type: String, maxlength: 120, trim: true },
-  piboCategoryParent: { type: String, maxlength: 120, trim: true },
+  piboParent: { type: String, maxlength: 120, trim: true, validate: { validator: async function(value) { return !value || Boolean(await require('../utils/piboCategories').resolveApplicantParent(value)); }, message: 'Select an existing configured Applicant Type.' } },
+  piboCategoryParent: { type: String, maxlength: 120, trim: true, validate: { validator: async function(value) { return !value || Boolean(await require('../utils/piboCategories').resolveApplicantParent(value)); }, message: 'Select an existing configured Applicant Type.' } },
   // Canonical name for the selected PIBO/SIMP/PWP child. Legacy records may
   // still contain piboCategory and are normalized by the lead controller.
   subApplicantType: { type: String, trim: true },

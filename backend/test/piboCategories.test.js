@@ -104,7 +104,8 @@ test('custom sub applicant API creates, lists and protects parent-scoped duplica
  const listed=response();await controller.listPiboCategories({},listed);assert.ok(listed.body.categories.some(row=>row.parent==='Manufacturer'&&row.name==='N/A'));
  const duplicate=response();await controller.createPiboCategory(req,duplicate);assert.equal(duplicate.code,409);
  const unknown=response();await controller.createPiboCategory({...req,body:{parent:'Unregistered',name:'N/A'}},unknown);assert.equal(unknown.code,400);
- const model=new Category({parent:'Manufacturer',name:'N/A',normalizedName:'manufacturer:n/a'});assert.equal(model.validateSync(),undefined);
+ const model=new Category({parent:'Manufacturer',name:'N/A',normalizedName:'manufacturer:n/a'});assert.equal(model.validateSync(),undefined);await model.validate();
+ await assert.rejects(new Category({parent:'Unregistered',name:'N/A',normalizedName:'unregistered:n/a'}).validate(),error=>error.name==='ValidationError');
  const Lead=require('../src/models/Lead');assert.equal(Lead.schema.path('piboParent').doValidateSync('Manufacturer',{}),undefined);
  const Quotation=require('../src/models/Quotation');assert.equal(Quotation.schema.path('items').schema.path('piboParent').doValidateSync('Manufacturer',{}),undefined);
 });

@@ -24,6 +24,7 @@ test('two simultaneous shared-lead edits atomically persist only the first claim
  await first.save();await assert.rejects(second.save(),error=>['DocumentNotFoundError','VersionError'].includes(error.name));assert.equal(writes,1);assert.equal(owner,actor._id);
 });
 test('failed validation never claims the lead',async t=>{
+ t.mock.method(require('../src/models/LeadDropdownOption'),'findOne',()=>({select(){return this},lean:async()=>null}));
  let writes=0;t.mock.method(Lead.collection,'updateOne',async()=>{writes++;return{matchedCount:1};});
  const before=sample(),lead=Lead.hydrate(before);lead.set(prepareSharedLeadClaim(lead,before,{piboParent:'INVALID'},actor,now));await assert.rejects(lead.save(),error=>error.name==='ValidationError');assert.equal(writes,0);
 });
