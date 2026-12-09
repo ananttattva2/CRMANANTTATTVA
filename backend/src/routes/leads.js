@@ -32,8 +32,8 @@ function refreshNoOwnerPool(req, _res, next) {
   }
   return next();
 }
-router.get('/summary-dashboard', requireAuth, requireRoles(ADMIN_ROLES), revenueCtrl.pipeline);
-router.get('/summary-dashboard/:kind/:id/services', requireAuth, requireRoles(ADMIN_ROLES), revenueCtrl.services);
+router.get('/summary-dashboard', requireAuth, revenueCtrl.pipeline);
+router.get('/summary-dashboard/:kind/:id/services', requireAuth, revenueCtrl.services);
 router.get('/pipeline-revenue', requireAuth, cacheRead, revenueCtrl.pipeline);
 router.get('/pipeline-revenue/:kind/:id/services', requireAuth, revenueCtrl.services);
 router.get('/revenue/:kind/:id', requireAuth, revenueCtrl.get);

@@ -154,7 +154,7 @@ function App(){
         <Route path="/legal" element={<ProtectedRoute><Legal/></ProtectedRoute>} />
         <Route path="/overall-dashboard" element={<ProtectedRoute><OverallDashboard/></ProtectedRoute>} />
         <Route path="/user-performance" element={<ProtectedRoute><UserPerformance /></ProtectedRoute>} />
-        <Route path="/summary-dashboard" element={<ProtectedRoute allowedRoles={['admin', 'superadmin']}><LeadPipeline key="/summary-dashboard"/></ProtectedRoute>} />
+        <Route path="/summary-dashboard" element={<ProtectedRoute><LeadPipeline key="/summary-dashboard"/></ProtectedRoute>} />
         <Route path="/summary-dashboard/operations" element={<ProtectedRoute allowedRoles={['admin', 'superadmin']}><AnnualReturnOperationsDashboard/></ProtectedRoute>} />
         <Route path="/po-dashboard" element={<ProtectedRoute><PurchaseOrderDashboard/></ProtectedRoute>} />
         <Route path="/purchase-sales-dashboard" element={<ProtectedRoute><PurchaseSalesDashboard/></ProtectedRoute>} />

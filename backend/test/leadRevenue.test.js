@@ -138,8 +138,13 @@ test('converted cold leads remain in Cold Closed history and link to one unique 
  const own = {_id:'r1',leadKind:'hot',leadId:'h',groupId:'g1',amountPaise:1000000,serviceKeys:['a']};
  const inherited = {_id:'r2',leadKind:'cold',leadId:'c',groupId:'g2',amountPaise:500000,serviceKeys:['cold-base']};
  let coldReads=0,revenueReads=0,approvalReads=0;
+ let expectPersonal = true;
  const deps={
   'node:crypto':require('node:crypto'),mongoose:{},'../models/Lead':{find(filter) {
+   if (!expectPersonal) {
+    assert.equal(JSON.stringify(filter), '{}');
+    return chain(hot);
+   }
    assert.equal(filter.deletedAt, null);
    assert.equal(JSON.stringify(filter.$or), JSON.stringify([
     { generatedForUser: 'u' },
@@ -149,13 +154,13 @@ test('converted cold leads remain in Cold Closed history and link to one unique 
    return chain(hot);
   }},
   '../models/TemporaryLead':{find(filter) {
-   assert.equal(filter.createdBy, 'u');
-   assert.equal(filter.deletedAt, null);
+   assert.equal(filter.createdBy, expectPersonal ? 'u' : undefined);
+   assert.equal(filter.deletedAt, expectPersonal ? null : undefined);
    return chain(++coldReads===1?cold:[cold[0]]);
   }},
   '../models/LeadRevenue':{find:()=>chain(++revenueReads===1?[own,inherited]:[inherited])},
   '../models/Quotation':{find(filter) {
-   assert.equal(filter.createdBy, 'u');
+   assert.equal(filter.createdBy, expectPersonal ? 'u' : undefined);
    return chain([]);
   }},
   '../models/PendingApproval':{find(filter) {
@@ -164,15 +169,15 @@ test('converted cold leads remain in Cold Closed history and link to one unique 
    assert.ok(filter['payload.leadId'].$in.includes('h'));
    return chain([{ actionAt: '2026-11-25', payload: { leadId: 'h', assignedServiceId: 'a', poYearRows: [{ poNumber: 'PO-1', poAmount: 30000 }] } }]);
   }},
-  './leadController':{leadAccessFilter:async()=>({visible:'hot'})},
-  './temporaryLeadController':{temporaryLeadAccessFilter:async()=>({visible:'cold'})},
+  './leadController':{leadAccessFilter:async()=>({})},
+  './temporaryLeadController':{temporaryLeadAccessFilter:async()=>({})},
   '../services/leadRevenue':require('../src/services/leadRevenue'),
-  '../services/latestLeadQuotation':require('../src/services/latestLeadQuotation'), '../utils/userRoles':{userHasAnyRole:()=>false}
+  '../services/latestLeadQuotation':require('../src/services/latestLeadQuotation'), '../utils/userRoles':require('../src/utils/userRoles')
  };
  const context={exports:{},require:name=>deps[name]};
  vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../src/controllers/leadRevenueController.js'),'utf8'),context);
  const res={set(){},json(data){this.data=data}};
- await context.exports.pipeline({path:'/summary-dashboard',user:{_id:'u',role:'admin'}},res,e=>{throw e});
+ await context.exports.pipeline({path:'/summary-dashboard',user:{_id:'u',role:'sales'}},res,e=>{throw e});
  assert.equal(res.data.rows.length,3);
  assert.equal(res.data.rows.find(r=>r.kind==='hot').revenuePaise,1500000);
  assert.equal(res.data.rows.find(r=>r.kind==='hot').state,'closed');
@@ -199,12 +204,18 @@ test('converted cold leads remain in Cold Closed history and link to one unique 
  hot[0].assignments[0].closureRequestedBy = 'sales';
  delete hot[0].assignments[0].closedAt;
  delete hot[0].assignments[0].assignedStaff;
- await context.exports.pipeline({path:'/summary-dashboard',user:{_id:'u',role:'admin'}},res,e=>{throw e});
+ await context.exports.pipeline({path:'/summary-dashboard',user:{_id:'u',role:'sales'}},res,e=>{throw e});
  const unstaffed = res.data.rows.find(row => row.kind === 'hot');
  assert.equal(unstaffed.state, 'open');
  assert.equal(unstaffed.poActivity.length, 0);
  assert.equal(unstaffed.poAmountPaise, 0);
  assert.equal(approvalReads, 1, 'Only the staffed summary request should query Finance approvals');
+
+ expectPersonal = false;
+ for (const role of ['admin', 'superadmin']) {
+  await context.exports.pipeline({path:'/summary-dashboard',user:{_id:'u',role}},res,e=>{throw e});
+  assert.equal(res.data.rows.find(row => row.kind === 'hot').ownerId, 'owner');
+ }
 });
 
 

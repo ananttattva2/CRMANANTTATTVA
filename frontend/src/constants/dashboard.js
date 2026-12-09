@@ -80,7 +80,7 @@ const originalNavSections = [
             path: '/dashboard',
             children: [
               { label: 'User Performance', icon: TrendingUp, path: '/user-performance' },
-              { label: 'Summary Dashboard', icon: BarChart3, path: '/summary-dashboard', roles: adminRoles },
+              { label: 'Summary Dashboard', icon: BarChart3, path: '/summary-dashboard' },
               { label: 'Sales Management MIS', icon: TrendingUp, path: '/mis', roles: [...adminRoles, 'manager', 'operation head', 'operations head'] },
               { label: 'Complete MIS', icon: BarChart3, path: '/mis/complete', roles: [...adminRoles, 'manager', 'operation head', 'operations head'] },
               { label: 'Client Daily MIS', icon: ClipboardList, path: '/mis/client-daily', roles: [...adminRoles, 'manager', 'operation head', 'operations head'] }

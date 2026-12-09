@@ -10,6 +10,7 @@ import { useLocation } from 'react-router-dom';
 import { ArrowDown, ArrowUp, ArrowUpRight, CalendarDays, ChevronDown, CircleDollarSign, Download, FileText, Flame, LayoutGrid, Minus, RefreshCw, Search, Snowflake, Target, Users, WalletCards, X } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, Cell, Legend, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import DashboardShell from '../components/dashboard/DashboardShell';
+import { isSummaryDashboardAdmin } from '../utils/defaultLanding.mjs';
 import DashboardViewTabs from '../components/dashboard/DashboardViewTabs';
 import LeadRevenuePanel, { revenueMoney } from '../components/leads/LeadRevenuePanel';
 import useCrmRefresh from '../hooks/useCrmRefresh';
@@ -400,7 +401,7 @@ export default function LeadPipeline() {
     const version = ++sequence.current;
     if (salesDesignView) {
       setQuotationCountUnavailable(false);
-      api.get(API_ENDPOINTS.quotations.list, { params: { view: 'directory', includeServiceStatus: true, scope: 'personal' } })
+      api.get(API_ENDPOINTS.quotations.list, { params: { view: 'directory', includeServiceStatus: true } })
         .then(({ data }) => {
           if (version !== sequence.current) return;
           if (!Array.isArray(data?.quotations)) throw new Error('Quotation list unavailable');
@@ -592,7 +593,7 @@ export default function LeadPipeline() {
     finally { setClosing(false); }
   }
   return <DashboardShell currentUser={currentUser}><div className={`pipeline-page ${summaryView ? 'is-summary' : ''} ${salesDesignView ? 'is-sales-dashboard' : ''}`}>
-    {summaryView && <DashboardViewTabs />}
+    {summaryView && isSummaryDashboardAdmin(currentUser) && <DashboardViewTabs />}
     <header className="pipeline-header summary-dashboard-heading"><div className="pipeline-heading">{(summaryView || salesDashboardView) && <span className="summary-heading-icon"><LayoutGrid/></span>}<div><h1>{salesDashboardView ? 'Sales Dashboard' : summaryView ? 'Summary Dashboard' : 'Revenue Pipeline'}</h1><p>{salesDashboardView ? 'Real-time overview of leads, revenue, team performance and pipeline.' : summaryView ? 'Overview of leads, revenue, team performance and pipeline in real time.' : 'A clear view of your hot and cold pipeline, with locked revenue history.'}</p></div></div><div className="pipeline-filters"><label><Search size={17}/><input aria-label="Search pipeline" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search company, lead ID or owner…"/></label><select aria-label="Filter by owner" value={owner} onChange={e => setOwner(e.target.value)}><option value="">All active owners</option>{ownerOptions.map(name => <option key={name} value={name}>{name.toUpperCase()}</option>)}</select></div></header>
     <section className="pipeline-period-bar" aria-label="Pipeline date filters">
       <div className="pipeline-period-tabs" role="group" aria-label="Filter period">{(salesDesignView ? [['all', 'All Data'], ['week', 'This Week'], ['month', 'This Month'], ['quarter', 'This Quarter'], ['year', 'This Year'], ['custom', 'Custom Range']] : [['all', 'All time'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year']]).map(([value, label]) => <button key={value} type="button" aria-pressed={period === value} onClick={() => setPeriod(value)}>{value === 'custom' && <CalendarDays/>}{label}</button>)}</div>

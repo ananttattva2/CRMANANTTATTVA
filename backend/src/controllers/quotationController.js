@@ -939,7 +939,7 @@ exports.listQuotations = async (req, res) => {
   let accessFilter;
   if (req.query.view === 'directory') {
     const isAdmin = userHasAnyRole(req.user ?? {}, ['admin', 'superadmin']);
-    const owners = isAdmin && req.query.scope !== 'personal' ? null : [req.user?._id].filter(Boolean);
+    const owners = isAdmin ? null : [req.user?._id].filter(Boolean);
     accessFilter = ownerFilter(owners, 'createdBy', null);
   } else {
     accessFilter = await quotationAccessFilter(req.user, { allowFinanceRead: true });
