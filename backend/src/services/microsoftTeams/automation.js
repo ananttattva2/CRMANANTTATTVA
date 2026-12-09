@@ -13,15 +13,17 @@ function mayBroadcast(notification, audience) {
     userHasAnyRole(user, notification.visibleToRoles || []));
 }
 async function daily(department, date, test) {
-  const key = `${test ? 'test' : 'live'}:${department.key}:${date}`;
+  const strictSales = department.key === 'sales' && department.reportTransport === 'webhook';
+  const reportScope = { ...departmentScope(department), ...(strictSales ? { membershipPolicy: 'sales-members-only' } : {}) };
+  const key = `${test ? 'test' : 'live'}:${department.key}:${date}${strictSales ? ':sales-members-only' : ''}`;
   let report = await Report.findOne({ key }).lean();
   if (!report) {
     const snapshot = await departmentSnapshot(department, date);
-    try { report = (await Report.create({ key, department: department.key, date, snapshot, scope: departmentScope(department), expiresAt: new Date(Date.now() + 90 * 86400000) })).toObject(); }
+    try { report = (await Report.create({ key, department: department.key, date, snapshot, scope: reportScope, expiresAt: new Date(Date.now() + 90 * 86400000) })).toObject(); }
     catch (error) { if (error.code !== 11000) throw error; report = await Report.findOne({ key }).lean(); }
   }
   await enqueue({ dedupeKey: `report:${key}`, kind: 'report', department: department.key, scope: report.scope, reference: id(report), test,
-    target: { type: 'channel', teamId: department.teamsTeamId, channelId: department.channelId }, payload: reportCard(report, test) });
+    target: require('./webhook').reportTarget(department), payload: reportCard(report, test) });
 }
 async function events(department, test) {
   const start = department.eventsFrom || new Date();
@@ -66,6 +68,9 @@ async function scan(now = new Date()) {
       const uncertain = await Approval.find({ state: { $in: ['processing', 'unknown'] }, updatedAt: { $lt: new Date(+now - 300000) } }).limit(30).lean();
       for (const request of uncertain) if (!request.test) await reconcileApplied(request, await require('../../models/Quotation').findById(request.quotation).lean());
     } catch { failures.push('approvals'); }
+  }
+  if (config.departments.some(row => row.key === 'sales' && row.enabled && row.reportTransport === 'webhook')) {
+    try { await require('./webhook').deliver(config, { now }); } catch { failures.push('sales-webhook'); }
   }
   await Delivery.updateMany({ state: 'claimed', kind: { $ne: 'approval' }, claimedAt: { $lt: new Date(+now - 1800000) } }, { $set: { state: 'unknown', outcomeCode: 'WORKER_ACK_MISSING_NO_AUTO_RESEND' } });
   await Delivery.updateMany({ state: { $in: ['pending', 'claimed'] }, kind: 'approval', expiresAt: { $lte: now } }, { $set: { state: 'expired', outcomeCode: 'APPROVAL_CARD_EXPIRED' } });

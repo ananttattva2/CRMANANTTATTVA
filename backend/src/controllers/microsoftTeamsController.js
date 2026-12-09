@@ -29,6 +29,7 @@ exports.overview = wrap(async (req, res) => {
   for (const row of documents) if (await canReadDepartment(req.user, row.scope)) visibleDocs.push(row);
   const history = canAdmin ? await Delivery.find().select('kind department state test reference attempts outcomeCode createdAt updatedAt').sort({ createdAt: -1 }).limit(100).lean() : [];
   res.json({ config: { ...config, departments }, reports, documents: visibleDocs, history, canAdmin,
+    webhook: canAdmin ? require('../services/microsoftTeams/webhook').status() : undefined,
     canMapIdentity: userHasAnyRole(req.user, ['superadmin']), environmentEnabled: process.env.TEAMS_INTEGRATION_ENABLED === 'true',
     teams: canAdmin ? await require('../models/Team').find().select('_id name').sort({ name: 1 }).lean() : [],
     approvers: canAdmin ? (await require('../models/User').find({ isActive: { $ne: false } }).select('_id name email role roles').lean()).filter(admin) : [],
@@ -139,7 +140,7 @@ exports.workerClaim = wrap(async (req, res) => {
     const department = config.departments.find(row => row.key === delivery.department);
     const sameScope = delivery.scope && Boolean(delivery.scope.consolidated) === Boolean(department?.consolidated) && JSON.stringify((delivery.scope.crmTeamIds || []).map(id).sort()) === JSON.stringify((department?.crmTeamIds || []).map(id).sort());
     permitted = sameScope && department?.enabled && department.audienceReviewed && department.teamsTeamId === delivery.target.teamId && department.channelId === delivery.target.channelId &&
-      (delivery.kind !== 'document' || department.documents) && (delivery.kind !== 'report' || department.dailyReport) && (delivery.kind !== 'event' || department.events);
+      (delivery.kind !== 'document' || department.documents) && (delivery.kind !== 'report' || (department.dailyReport && department.reportTransport !== 'webhook')) && (delivery.kind !== 'event' || department.events);
   }
   if (!permitted || delivery.test !== config.testMode) {
     await Delivery.updateOne({ _id: delivery._id, state: 'claimed', claimId: delivery.claimId }, { $set: { state: 'cancelled', outcomeCode: 'ROUTE_OR_APPROVAL_REVOKED' } });

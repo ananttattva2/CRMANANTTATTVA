@@ -14,7 +14,7 @@ async function claim(kind, flowRunId, now = new Date()) {
   // already have caused a Teams post. The same run cannot pull a second item.
   try { await WorkerRun.create({ _id: flowRunId, kind }); }
   catch (error) { if (error.code === 11000) throw fail('FLOW_RUN_ALREADY_CLAIMED', 409); throw error; }
-  return Delivery.findOneAndUpdate({ state: 'pending', attempts: { $lt: 3 }, kind: kind === 'approval' ? 'approval' : { $in: ['report', 'event', 'document'] }, retryAt: { $lte: now }, $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] },
+  return Delivery.findOneAndUpdate({ state: 'pending', 'target.type': { $ne: 'webhook' }, attempts: { $lt: 3 }, kind: kind === 'approval' ? 'approval' : { $in: ['report', 'event', 'document'] }, retryAt: { $lte: now }, $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }] },
     { $set: { state: 'claimed', claimId, flowRunId, claimedAt: now }, $inc: { attempts: 1 } }, { new: true, sort: { createdAt: 1 } }).lean();
 }
 function ackTransition(delivery, outcome, now = new Date()) {

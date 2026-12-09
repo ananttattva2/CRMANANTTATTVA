@@ -21,3 +21,5 @@ PDF/XLSX reports generate hote hain. PDF, XLS/XLSX, DOC/DOCX, PNG/JPEG/WEBP (8 M
 Detailed setup: [POWER-AUTOMATE.md](POWER-AUTOMATE.md). Deployment/testing/rollback: [RUNBOOK.md](RUNBOOK.md).
 
 Existing saved configuration automatically overwrite nahi hoti: approved setup ke waqt Report time (IST) ko `16:45` save karein. Yeh local default change hai; live delivery activate nahi ki gayi. Testing ke baad time UI se `09:00` wapas set kar sakte hain.
+
+Sales daily report ke liye optional webhook adapter: [SALES-WEBHOOK.md](SALES-WEBHOOK.md). Yeh local addition abhi deploy/activate nahi hua. CEO approval aur baaki department flows alag rahenge. Secret URL form/Git mein paste na karein.
