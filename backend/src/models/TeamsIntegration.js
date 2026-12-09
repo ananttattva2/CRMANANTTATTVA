@@ -3,7 +3,7 @@ const { Schema } = mongoose;
 const department = new Schema({
   key: { type: String, required: true }, name: { type: String, required: true },
   crmTeamIds: [{ type: Schema.Types.ObjectId, ref: 'Team' }],
-  teamsTeamId: String, channelId: String, enabled: { type: Boolean, default: false },
+  teamsTeamId: String, channelId: String, reportTransport: { type: String, enum: ['flow', 'webhook'], default: 'flow' }, enabled: { type: Boolean, default: false },
   audienceReviewed: { type: Boolean, default: false }, consolidated: { type: Boolean, default: false },
   dailyReport: { type: Boolean, default: true }, events: { type: Boolean, default: false },
   documents: { type: Boolean, default: false }, eventsFrom: Date
@@ -25,11 +25,11 @@ const delivery = new Schema({
   dedupeKey: { type: String, required: true, unique: true },
   kind: { type: String, enum: ['report', 'event', 'document', 'approval'], required: true },
   department: { type: String, required: true }, test: { type: Boolean, default: true },
-  state: { type: String, enum: ['pending', 'claimed', 'posted', 'responded', 'failed', 'unknown', 'expired', 'cancelled'], default: 'pending' },
+  state: { type: String, enum: ['pending', 'claimed', 'accepted', 'posted', 'responded', 'failed', 'unknown', 'expired', 'cancelled'], default: 'pending' },
   target: { type: Schema.Types.Mixed, required: true }, payload: { type: Schema.Types.Mixed, required: true },
   scope: Schema.Types.Mixed, reference: { type: String, default: '' }, attempts: { type: Number, default: 0 },
   retryAt: { type: Date, default: Date.now }, claimId: { type: String, default: '' }, flowRunId: String,
-  claimedAt: Date, expiresAt: Date, postedAt: Date, messageId: String, outcomeCode: String
+  claimedAt: Date, expiresAt: Date, acceptedAt: Date, postedAt: Date, messageId: String, outcomeCode: String
 }, { timestamps: true });
 delivery.index({ state: 1, kind: 1, retryAt: 1, createdAt: 1 });
 const approval = new Schema({

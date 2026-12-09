@@ -31,9 +31,13 @@ function normalizeConfig(input, previous = {}, now = new Date()) {
     const crmTeamIds = [...new Set((row.crmTeamIds || []).map(String))];
     if (crmTeamIds.some(value => !/^[a-f0-9]{24}$/i.test(value))) throw fail('INVALID_CRM_TEAM');
     const teamsTeamId = String(row.teamsTeamId || '').trim(), channelId = String(row.channelId || '').trim();
-    if (row.enabled && (!GUID.test(teamsTeamId) || !/^19:[A-Za-z0-9_.@:-]{5,220}$/.test(channelId) || row.audienceReviewed !== true || (!row.consolidated && !crmTeamIds.length))) throw fail('REVIEW_DESTINATION_AND_DEPARTMENT_MEMBERSHIP');
+    const reportTransport = row.reportTransport || 'flow';
+    if (!['flow', 'webhook'].includes(reportTransport) || (reportTransport === 'webhook' && (key !== 'sales' || row.consolidated))) throw fail('WEBHOOK_SALES_REPORTS_ONLY');
+    const needsChannel = reportTransport !== 'webhook' || row.events === true || row.documents === true;
+    if (row.enabled && ((needsChannel && (!GUID.test(teamsTeamId) || !/^19:[A-Za-z0-9_.@:-]{5,220}$/.test(channelId))) || row.audienceReviewed !== true || (!row.consolidated && !crmTeamIds.length))) throw fail('REVIEW_DESTINATION_AND_DEPARTMENT_MEMBERSHIP');
+    if (row.enabled && reportTransport === 'webhook') { require('./webhook').settings(); require('./webhook').validateDepartment({ crmTeamIds }); }
     const old = (previous.departments || []).find(value => value.key === key);
-    return { key, name, crmTeamIds, teamsTeamId, channelId, consolidated: row.consolidated === true,
+    return { key, name, crmTeamIds, teamsTeamId, channelId, reportTransport, consolidated: row.consolidated === true,
       enabled: row.enabled === true, audienceReviewed: row.audienceReviewed === true, dailyReport: row.dailyReport !== false,
       events: row.events === true, documents: row.documents === true,
       eventsFrom: old?.events && row.events && old.eventsFrom ? old.eventsFrom : now };

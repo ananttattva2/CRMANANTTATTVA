@@ -24,6 +24,7 @@ test('Teams Admin UI previews without sending, saves OFF configuration and clear
  assert.equal(await page.evaluate(()=>window.calls.find(c=>c.method==='PUT').body.enabled),false);
  await page.type('input[aria-label="Channel ID for Sales"]','changed');
  assert.equal(await page.evaluate(()=>[...document.querySelectorAll('label')].find(label=>label.textContent.includes('I verified that channel members')).querySelector('input').checked),false);
+ await page.select('select[aria-label="Sales daily report delivery"]','webhook');assert.equal(await page.$eval('select[aria-label="Sales daily report delivery"]',el=>el.value),'webhook');assert.ok(await page.evaluate(()=>document.body.innerText.includes('No secret URL is stored in this form.')));
  fs.mkdirSync(path.resolve(__dirname,'../../outputs/teams-review'),{recursive:true});await page.screenshot({path:path.resolve(__dirname,'../../outputs/teams-review/teams-admin-desktop.png'),fullPage:true});
  await page.setViewport({width:390,height:844});await page.screenshot({path:path.resolve(__dirname,'../../outputs/teams-review/teams-admin-mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);assert.deepEqual(errors,[]);
  }finally{await browser.close()}
