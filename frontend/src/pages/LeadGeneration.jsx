@@ -2842,7 +2842,7 @@ export default function LeadGeneration() {
                       const directOptions = directApplicantOptions(row.eprCategory);
                       const direct = Boolean(directOptions);
                       const applicantOptions = directOptions || PIBO_PARENTS;
-                      const categoryOptions = direct ? [] : normalizePiboCategories(piboCategories).filter((category) => category.parent === row.applicantType).map((category) => category.name);
+                      const categoryOptions = direct ? [] : normalizePiboCategories(piboCategories).filter((category) => category.parent.toLowerCase() === String(row.applicantType || '').toLowerCase()).map((category) => category.name);
                       return <div className="lead-service-matrix-row" key={index}>
                         <span className="lead-service-row-number" title={row.plantUnit || ''}>{index + 1}<small className="block text-[8px] text-teal-700">{row.plantUnit || ''}</small></span>
                         <div className="lead-service-select-cell"><SearchableSelect disabled={rowFrozen} value={row.industryType} options={withCustomOptions('industryType', options.industryType)} onChange={(value) => updateServiceRow(index, 'industryType', value)} placeholder="Select industry" allowCustom={false} />{canManageServiceCatalog && !rowFrozen && <button type="button" onClick={() => openDropdownDialog({ field: 'industryType', label: 'Industry Type', scope: 'service', index, targetField: 'industryType' })} className="lead-service-catalog-add"><Plus className="h-3.5 w-3.5" />Add Industry Type</button>}</div>

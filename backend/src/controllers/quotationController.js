@@ -28,6 +28,7 @@ const {
   BUILT_IN_PIBO_CATEGORIES,
   cleanCategoryName,
   normalizeParent,
+  resolveApplicantParent,
   normalizedCategoryName,
   inferPiboParent,
   validatePiboSelection
@@ -1820,7 +1821,7 @@ exports.createServiceCategory = async (req, res) => {
 };
 
 exports.listPiboCategories = async (req, res) => {
-  const custom = await QuotationPiboCategory.find({ parent: { $in: PIBO_PARENTS } }).sort({ parent: 1, name: 1 }).lean();
+  const custom = await QuotationPiboCategory.find({}).sort({ parent: 1, name: 1 }).lean();
   const builtIn = Object.entries(BUILT_IN_PIBO_CATEGORIES)
     .flatMap(([parent, names]) => names.map((name) => ({ parent, name, custom: false })));
   return res.json({
@@ -1829,14 +1830,14 @@ exports.listPiboCategories = async (req, res) => {
 };
 
 exports.createPiboCategory = async (req, res) => {
-  const parent = normalizeParent(req.body.parent);
+  const parent = await resolveApplicantParent(req.body.parent);
   const name = cleanCategoryName(req.body.name);
-  if (!parent) return res.status(400).json({ error: 'Parent is required and must be PIBO, SIMP, or PWP.' });
+  if (!parent) return res.status(400).json({ error: 'Select an existing configured Applicant Type before adding a Sub Applicant Type.' });
   if (!name) return res.status(400).json({ error: `${parent} Category name is required.` });
   if (name.length > 60) return res.status(400).json({ error: 'Category name must be 60 characters or fewer.' });
 
   const normalizedName = normalizedCategoryName(parent, name);
-  const builtInDuplicate = BUILT_IN_PIBO_CATEGORIES[parent].some((item) => item.toLowerCase() === name.toLowerCase());
+  const builtInDuplicate = (Array.isArray(BUILT_IN_PIBO_CATEGORIES[parent]) ? BUILT_IN_PIBO_CATEGORIES[parent] : []).some((item) => item.toLowerCase() === name.toLowerCase());
   if (builtInDuplicate) return res.status(409).json({ error: `This category already exists under ${parent}.` });
 
   try {

@@ -45,10 +45,10 @@ export function normalizePiboCategories(categories = []) {
   const normalized = [...builtIn, ...categories]
     .map((category) => typeof category === 'string'
       ? ({ parent: inferPiboParent(category), name: category })
-      : ({ parent: String(category?.parent || '').toUpperCase(), name: String(category?.name || '').trim(), custom: Boolean(category?.custom) }))
-    .filter((category) => PIBO_PARENTS.includes(category.parent) && category.name);
+      : ({ parent: PIBO_PARENTS.includes(String(category?.parent || '').trim().toUpperCase()) ? String(category.parent).trim().toUpperCase() : String(category?.parent || '').trim(), name: String(category?.name || '').trim(), custom: Boolean(category?.custom) }))
+    .filter((category) => category.parent && category.name);
   return normalized.filter((category, index) => normalized.findIndex((item) => (
-    item.parent === category.parent && item.name.toLowerCase() === category.name.toLowerCase()
+    item.parent.toLowerCase() === category.parent.toLowerCase() && item.name.toLowerCase() === category.name.toLowerCase()
   )) === index);
 }
 

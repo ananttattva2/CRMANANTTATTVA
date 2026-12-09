@@ -109,7 +109,9 @@ export default function PiboDependentSelect({ parent = '', value = '', categorie
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const childOptions = normalizePiboCategories(categories).filter((category) => category.parent === parent);
+  const normalizedCategories = normalizePiboCategories(categories);
+  const parentOptions = [...new Set([...PIBO_PARENTS, ...normalizedCategories.map(category => category.parent)])];
+  const childOptions = normalizedCategories.filter((category) => category.parent.toLowerCase() === parent.toLowerCase());
 
   function changeParent(nextParent) {
     onChange(nextParent, '');
@@ -159,8 +161,8 @@ export default function PiboDependentSelect({ parent = '', value = '', categorie
         <span className={`${compact ? 'text-[10px]' : 'text-xs'} font-black text-slate-700`}>Applicant Type{required && <b className="text-red-500"> *</b>}</span>
         <PopupSelect
           value={parent}
-          options={PIBO_PARENTS.map((option) => ({ value: option, label: option }))}
-          placeholder="Select PIBO / SIMP / PWP"
+          options={parentOptions.map((option) => ({ value: option, label: option }))}
+          placeholder="Select Applicant Type"
           onChange={changeParent}
           compact={compact}
         />

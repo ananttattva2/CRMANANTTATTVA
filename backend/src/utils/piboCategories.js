@@ -1,3 +1,4 @@
+const LeadDropdownOption = require('../models/LeadDropdownOption');
 const QuotationPiboCategory = require('../models/QuotationPiboCategory');
 
 const PIBO_PARENTS = ['PIBO', 'SIMP', 'PWP'];
@@ -26,12 +27,20 @@ function cleanCategoryName(value) {
 }
 
 function normalizeParent(value) {
-  const parent = cleanCategoryName(value).toUpperCase();
-  return PIBO_PARENTS.includes(parent) ? parent : '';
+  const parent = cleanCategoryName(value);
+  if (!parent || parent.length > 120 || /[\x00-\x1f\x7f]/.test(parent)) return '';
+  return PIBO_PARENTS.includes(parent.toUpperCase()) ? parent.toUpperCase() : parent;
+}
+
+async function resolveApplicantParent(value) {
+  const parent = normalizeParent(value);
+  if (!parent || PIBO_PARENTS.includes(parent)) return parent;
+  const option = await LeadDropdownOption.findOne({ field: 'applicantType', normalizedName: parent.toLowerCase() }).select('name').lean();
+  return option ? cleanCategoryName(option.name) : '';
 }
 
 function normalizedCategoryName(parent, name) {
-  return `${normalizeParent(parent).toLowerCase()}:${cleanCategoryName(name).toLowerCase()}`;
+  return `${encodeURIComponent(normalizeParent(parent).toLowerCase())}:${cleanCategoryName(name).toLowerCase()}`;
 }
 
 function inferPiboParent(child) {
@@ -56,22 +65,23 @@ function normalizeLegacyPiboCategory(value) {
 function isBuiltInCategory(parent, name) {
   const normalizedParent = normalizeParent(parent);
   const normalizedName = cleanCategoryName(name).toLowerCase();
-  return Boolean(normalizedParent && BUILT_IN_PIBO_CATEGORIES[normalizedParent]
+  return Boolean(normalizedParent && (Array.isArray(BUILT_IN_PIBO_CATEGORIES[normalizedParent]) ? BUILT_IN_PIBO_CATEGORIES[normalizedParent] : [])
     .some((item) => item.toLowerCase() === normalizedName));
 }
 
 async function validatePiboSelection({ parent, child, required = true }) {
   const legacy = normalizeLegacyPiboCategory(child);
-  const name = cleanCategoryName(legacy.child);
+  let name = cleanCategoryName(legacy.child);
   const suppliedParent = cleanCategoryName(parent);
-  const explicitParent = normalizeParent(suppliedParent);
+  const explicitParent = await resolveApplicantParent(suppliedParent);
   if (suppliedParent && !explicitParent) {
-    throw Object.assign(new Error('Applicant Type must be PIBO, SIMP, or PWP.'), { statusCode: 400 });
+    throw Object.assign(new Error('Select an existing configured Applicant Type.'), { statusCode: 400 });
   }
+  if (explicitParent && !PIBO_PARENTS.includes(explicitParent)) name = cleanCategoryName(child);
   const normalizedParent = explicitParent || legacy.parent || inferPiboParent(name);
   if (!normalizedParent) {
     if (!required && !name) return { piboParent: undefined, piboCategory: undefined };
-    throw Object.assign(new Error('Applicant Type is required and must be PIBO, SIMP, or PWP.'), { statusCode: 400 });
+    throw Object.assign(new Error('Select an existing configured Applicant Type.'), { statusCode: 400 });
   }
   if (!name) {
     throw Object.assign(new Error(`${normalizedParent} Category is required.`), { statusCode: 400 });
@@ -81,7 +91,7 @@ async function validatePiboSelection({ parent, child, required = true }) {
   }
   if (!isBuiltInCategory(normalizedParent, name)) {
     const builtInParent = inferPiboParent(name);
-    if (builtInParent && builtInParent !== normalizedParent) {
+    if (PIBO_PARENTS.includes(normalizedParent) && builtInParent && builtInParent !== normalizedParent) {
       throw Object.assign(new Error(`“${name}” belongs to ${builtInParent}, not ${normalizedParent}.`), { statusCode: 400 });
     }
     const exists = await QuotationPiboCategory.exists({ normalizedName: normalizedCategoryName(normalizedParent, name) });
@@ -97,6 +107,7 @@ module.exports = {
   BUILT_IN_PIBO_CATEGORIES,
   cleanCategoryName,
   normalizeParent,
+  resolveApplicantParent,
   normalizedCategoryName,
   inferPiboParent,
   normalizeLegacyPiboCategory,
