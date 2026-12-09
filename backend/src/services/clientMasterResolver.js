@@ -78,6 +78,14 @@ function getCompanyName(record = {}) {
   );
 }
 
+function clientMasterGroup(service = {}) {
+  const normalize = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const applicant = normalize(service.applicantType || service.piboParent || service.piboCategoryParent);
+  const subApplicant = normalize(service.subApplicantType || service.piboCategory) || 'notapplicable';
+  const unit = normalize(service.plantUnit) || 'notrecorded';
+  return applicant ? `${applicant}:${subApplicant}:${unit}` : '';
+}
+
 function normalizeClientMaster(record = {}) {
   const raw = plainRecord(record);
   const data = isObject(raw.data) ? raw.data : {};
@@ -156,6 +164,7 @@ function resolveClientMasterData(record = {}, requestedAssignedServiceId = '') {
 }
 
 module.exports = {
+  clientMasterGroup,
   mergePopulated,
   getAssignedServiceId,
   getClientMasterId,

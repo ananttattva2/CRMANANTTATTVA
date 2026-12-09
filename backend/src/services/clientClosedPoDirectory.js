@@ -1,13 +1,7 @@
 const Lead = require('../models/Lead');
 const { servicesClientFilter } = require('./financeApprovedClients');
 const { serviceClosureSummary, serviceClosureRows, staffedPoClosure } = require('../../../shared/leadPoClosure.cjs');
-function clientMasterGroup(service) {
-  const normalize = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const applicant = normalize(service.applicantType || service.piboParent || service.piboCategoryParent);
-  const subApplicant = normalize(service.subApplicantType || service.piboCategory) || 'notapplicable';
-  const unit = normalize(service.plantUnit) || 'notrecorded';
-  return applicant ? `${applicant}:${subApplicant}:${unit}` : '';
-}
+const { clientMasterGroup } = require('./clientMasterResolver');
 async function closedPoClientFilter(LeadModel = Lead, { requireStaff = false, leadFilter = null } = {}) {
   const closureFilter = { $or: [
     { closedAt: { $exists: true, $ne: null } }, { closedBy: { $exists: true, $ne: null } },

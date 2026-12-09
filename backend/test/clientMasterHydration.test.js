@@ -37,6 +37,24 @@ test('populated current values, zero and explicit false survive fallback',()=>{
  const target=structuredClone(draft);target.data.companyOverview={companySummary:'Current',numberOfEmployees:0};target.data.compliance={gstNumber:'CURRENT',msmeApplicable:false};
  const result=hydrateClientData(target,[legacy],'annual');assert.equal(result.companyOverview.companySummary,'Current');assert.equal(result.companyOverview.numberOfEmployees,0);assert.equal(result.compliance.gstNumber,'CURRENT');assert.equal(result.compliance.msmeApplicable,false);
 });
+test('review fills blank sections from the saved draft for the same lead, applicant and plant', () => {
+ const group = { applicantType: 'PIBO', subApplicantType: 'Producer', plantUnit: 'Unit 1' };
+ const selectedLead = { _id: 'lead', serviceSelections: [
+   { ...group, assignedServiceId: 'annual' },
+   { ...group, assignedServiceId: 'saved' },
+   { ...group, assignedServiceId: 'other-plant', plantUnit: 'Unit 2' }
+ ] };
+ const target = { ...draft, selectedLead };
+ const source = { ...legacy, assignedServiceId: 'saved', workflowStatus: 'draft', data: {
+   basic: legacy.data.basic,
+   serviceDetailsByAssignedServiceId: { saved: { compliance: legacy.data.compliance, cte: legacy.data.cte } }
+ } };
+ const result = hydrateClientData(target, [source], 'annual');
+ assert.equal(result.compliance.gstNumber, 'TEST-GST');
+ assert.equal(result.cte.plantWiseDetails[0].ctoOrderNo, 'CTO');
+ assert.equal(result.basic.servicesOffered, 'Annual Return');
+ assert.equal(hydrateClientData(target, [{ ...source, assignedServiceId: 'other-plant' }], 'annual').compliance.gstNumber, undefined);
+});
 test('pending CPCB onboarding does not restore locked legacy credentials or documents',()=>{
  const target=structuredClone(draft);target.data.cpcbOnboarding={cpcbPortalRegistered:false};const result=hydrateClientData(target,[legacy],'annual');assert.equal(result.cpcb,undefined);assert.equal(result.compliance.gstNumber,undefined);
 });
