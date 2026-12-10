@@ -1,3 +1,4 @@
+import { canViewPoAmountDashboard } from '../../constants/dashboard'
 import { exportWithReason } from '../../utils/dataExport.mjs'
 import './poMonthlyDashboard.css'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
@@ -34,7 +35,12 @@ function Details({ selection, onClose }) {
     <div className="max-h-[60vh] overflow-auto"><table className="w-full text-left text-sm"><thead className="sticky top-0 bg-slate-100"><tr>{['Lead Owner', 'Client', 'PO number', 'PO date', 'Financial Year', 'Amount', 'Applicant category', 'Approval'].map(h => <th scope="col" key={h} className="p-4">{h}</th>)}</tr></thead><tbody>{filtered.map(r => <tr key={r.id} className="border-b"><td className="p-4">{poOwnerName(r.ownerName)}</td><td className="p-4">{r.clientName}</td><td className="p-4">{r.poNumber || 'Not recorded'}</td><td className="p-4">{poPeriod(r.poDate) ? new Date(r.poDate).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }) : 'Not recorded'}</td><td className="p-4">{poPeriod(r.poDate)?.year || 'Not recorded'}</td><td className="whitespace-nowrap p-4">{money(Number(r.poAmount) || 0)}</td><td className="p-4">{poApplicantCategory(r)}</td><td className="p-4"><span className={`rounded-full px-3 py-1 text-xs font-bold ${poApproval(r) === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' : poApproval(r) === 'PENDING' ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-600'}`}>{poApproval(r)}</span></td></tr>)}{!filtered.length && <tr><td colSpan={8} className="p-10 text-center text-slate-500">No POs match this approval status.</td></tr>}</tbody></table></div>
   </dialog>
 }
-export default function POMonthlyDashboard({ refreshToken }) {
+export default function POMonthlyDashboard({ refreshToken, currentUser }) {
+  const [storedUser] = useState(() => { try { return JSON.parse(localStorage.getItem('user') || '{}') } catch { return {} } })
+  if (!canViewPoAmountDashboard(currentUser || storedUser)) return null
+  return <POMonthlyDashboardContent refreshToken={refreshToken} />
+}
+function POMonthlyDashboardContent({ refreshToken }) {
   const [data, setData] = useState(null)
   const [year, setYear] = useState(() => poPeriod(new Date()).year)
   const [search, setSearch] = useState('')

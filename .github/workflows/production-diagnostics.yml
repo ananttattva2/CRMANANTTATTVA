@@ -5,7 +5,11 @@ on:
       operation:
         type: choice
         default: diagnostics
-        options: [diagnostics, quick-diagnostics, inventory, restart-inventory, copy-originals, copy, backup, apply, restart-apply, rollback, delta-inventory, delta-stop-inventory, delta-inventory-originals, delta-inventory-recent, delta-copy-originals, delta-copy, delta-backup, delta-apply, delta-rollback]
+        options: [teams-sales-audit, diagnostics, quick-diagnostics, inventory, restart-inventory, copy-originals, copy, backup, apply, restart-apply, rollback, delta-inventory, delta-stop-inventory, delta-inventory-originals, delta-inventory-recent, delta-copy-originals, delta-copy, delta-backup, delta-apply, delta-rollback]
+      audit_public_key_b64:
+        description: 'Public RSA key only, used to encrypt the read-only Sales membership result'
+        type: string
+        default: ''
       confirmation:
         description: 'For writes enter COPY_AND_UPDATE_APPROVED'
         type: string
@@ -31,6 +35,7 @@ jobs:
       SPACES_ACCESS_KEY_ID: ${{ secrets.SPACES_ACCESS_KEY_ID }}
       SPACES_SECRET_ACCESS_KEY: ${{ secrets.SPACES_SECRET_ACCESS_KEY }}
       PUBLIC_ORIGIN: ${{ vars.DO_PUBLIC_URL }}
+      AUDIT_PUBLIC_KEY_B64: ${{ inputs.audit_public_key_b64 }}
       OPERATION: ${{ inputs.operation }}
       CONFIRMATION: ${{ inputs.confirmation }}
       BACKUP_CONFIRMED: ${{ inputs.backup_confirmed }}
@@ -44,6 +49,14 @@ jobs:
           printf '%s\n' "$DO_SSH_PRIVATE_KEY" > "$HOME/.ssh/digitalocean_deploy"
           chmod 600 "$HOME/.ssh/digitalocean_deploy"
           printf '%s\n' "$DO_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+      - name: Read Sales team membership (encrypted result only)
+        if: inputs.operation == 'teams-sales-audit'
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          [[ -n "$AUDIT_PUBLIC_KEY_B64" ]] || { echo 'Audit public key required'; exit 1; }
+          printf -v remote_command 'node - %q %q' "${APP_DIR:-/var/www/CRMANANTTATTVA}" "$AUDIT_PUBLIC_KEY_B64"
+          ssh -i "$HOME/.ssh/digitalocean_deploy" -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -p "${DO_PORT:-22}" "$DO_USER@$DO_HOST" "$remote_command" < scripts/audit-sales-team.cjs
       - name: Read runtime and database health
         if: inputs.operation == 'diagnostics' || inputs.operation == 'quick-diagnostics'
         shell: bash
@@ -53,7 +66,7 @@ jobs:
           printf -v remote_command 'node - %q %q' "${APP_DIR:-/var/www/CRMANANTTATTVA}" "$quick_argument"
           ssh -i "$HOME/.ssh/digitalocean_deploy" -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -p "${DO_PORT:-22}" "$DO_USER@$DO_HOST" "$remote_command" < scripts/diagnose-production.cjs
       - name: Prepare isolated migration code
-        if: inputs.operation != 'diagnostics' && inputs.operation != 'quick-diagnostics'
+        if: inputs.operation != 'diagnostics' && inputs.operation != 'quick-diagnostics' && inputs.operation != 'teams-sales-audit'
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -68,7 +81,7 @@ jobs:
           ssh -i "$HOME/.ssh/digitalocean_deploy" -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -p "${DO_PORT:-22}" "$DO_USER@$DO_HOST" "$command"
           echo "STORAGE_CODE_DIR=$code_dir" >> "$GITHUB_ENV"
       - name: Run approved storage operation
-        if: inputs.operation != 'diagnostics' && inputs.operation != 'quick-diagnostics'
+        if: inputs.operation != 'diagnostics' && inputs.operation != 'quick-diagnostics' && inputs.operation != 'teams-sales-audit'
         shell: bash
         run: |
           set -Eeuo pipefail
