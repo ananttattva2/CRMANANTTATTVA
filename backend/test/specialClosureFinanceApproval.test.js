@@ -37,8 +37,34 @@ test('every Finance primary or secondary role receives the complete Finance list
   const original = { find: Approval.find, special: special.loadSpecialClosures };
   const rows = [{ _id: 'one', poReview: { stage: 'FINANCE_READY' } }, { _id: 'two', poReview: { stage: 'LEAD_CLOSURE_PENDING' } }];
   Approval.find = () => ({ select() { return this; }, sort() { return this; }, maxTimeMS() { return this; }, lean: async () => rows }); special.loadSpecialClosures = async () => [];
-  try { for (const user of [{ role: 'finance' }, { role: 'operation', roles: ['finance'] }, { role: 'accounts' }]) { const res = response(); await ctrl.list({ user }, res); assert.equal(res.code, 200); assert.equal(res.body.approvals.length, 2); } } finally { Approval.find = original.find; special.loadSpecialClosures = original.special; }
+  try { for (const user of [{ role: 'finance' }, { role: 'operation', roles: ['finance'] }, { role: 'admin' }, { role: 'superadmin' }]) { const res = response(); await ctrl.list({ user }, res); assert.equal(res.code, 200); assert.equal(res.body.approvals.length, 2); } } finally { Approval.find = original.find; special.loadSpecialClosures = original.special; }
 });
+test('staff and Accounts can list and open their lead approvals across stages only', async t => {
+  const owner = '012345678901234567890123';
+  const ownLead = { _id: '012345678901234567890124', generatedForUser: owner, createdBy: 'someone-else' };
+  const otherLead = { _id: '012345678901234567890125', generatedForUser: 'another-owner', generatedForName: 'Staff', createdBy: owner };
+  const approved = { _id: '012345678901234567890126', payload: { leadId: ownLead._id }, poReview: { stage: 'FINALIZED', finalStatus: 'APPROVED' } };
+  const other = { _id: '012345678901234567890127', payload: { leadId: otherLead._id }, poReview: { stage: 'LEAD_OWNER_PENDING' } };
+  const ownSpecial = { _id: 'special:owned', payload: { leadId: ownLead._id }, poReview: { stage: 'PO_AWAITED' } };
+  const rowsQuery = rows => ({ select() { return this; }, populate() { return this; }, sort() { return this; }, maxTimeMS() { return this; }, lean: async () => rows });
+  t.mock.method(Approval, 'find', () => rowsQuery([approved, other]));
+  t.mock.method(Approval, 'findOne', ({ _id }) => rowsQuery(_id === approved._id ? approved : other));
+  t.mock.method(Lead, 'find', () => rowsQuery([ownLead, otherLead]));
+  t.mock.method(require('../src/services/specialClosureFinance'), 'loadSpecialClosures', async () => [ownSpecial]);
+  for (const role of ['sales', 'accounts']) {
+    const user = { _id: owner, name: 'Staff', role };
+    const list = response();
+    await ctrl.list({ user }, list);
+    assert.deepEqual(list.body.approvals.map(row => row._id), [approved._id, ownSpecial._id]);
+    const ownDetail = response();
+    await ctrl.detail({ user, params: { id: approved._id } }, ownDetail);
+    assert.equal(ownDetail.code, 200);
+    const otherDetail = response();
+    await ctrl.detail({ user, params: { id: other._id } }, otherDetail);
+    assert.equal(otherDetail.code, 403);
+  }
+});
+
 test('client writes are blocked for the frozen service without locking sibling services', async () => {
   const Client = require('../src/models/Client');
   const { guard, clientAssignment } = require('../src/services/provisionalFreeze');

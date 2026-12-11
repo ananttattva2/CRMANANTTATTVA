@@ -8,7 +8,9 @@ const { annualPaymentSchedule, annualPaymentQueue } = require('../services/annua
 const { userHasAnyRole } = require('../utils/userRoles');
 const { transition, sourceSignature, termsSnapshot, fail } = require('../services/poApprovalWorkflow');
 const REVIEW_ROLES = ['accounts', 'finance', 'admin', 'superadmin'];
-const canView = user => userHasAnyRole(user, REVIEW_ROLES);
+const canReview = user => userHasAnyRole(user, REVIEW_ROLES);
+const canViewAll = user => userHasAnyRole(user, ['finance', 'admin', 'superadmin']);
+const LEAD_OWNER_FIELDS = 'generatedForUser generatedForCrmUserId generatedForName generatedForEmail createdBy createdByCrmUserId createdByName createdByEmail assignedStaff assignedStaffText assignedStaffEmail assignedStaffCrmUserId closedOnBehalfOfUser closedOnBehalfOfName closedOnBehalfOfEmail';
 const FINANCE_LIST_STAGES = ['FINANCE_READY', 'LEAD_OWNER_PENDING', 'LEAD_CLOSURE_PENDING', 'FINANCE_RELEASED', 'FINALIZED'];
 function identity(value) {
   if (value && typeof value === 'object') {
@@ -27,11 +29,10 @@ function isAssignedStaff(assignment, lead, user, service = {}) {
     lead?.generatedForUser, lead?.generatedForCrmUserId, lead?.generatedForName, lead?.generatedForEmail
   ].some(Boolean);
   const leadOwnerValues = hasGeneratedForOwner
-    ? [lead.generatedForUser, lead.generatedForCrmUserId, lead.generatedForName, lead.generatedForEmail]
-    : [lead?.createdBy, lead?.createdByCrmUserId, lead?.createdByName, lead?.createdByEmail];
-  if (leadOwnerValues.some(Boolean)) {
-    return leadOwnerValues.some(value => userKeys.has(identity(value)));
-  }
+    ? [lead.generatedForUser, lead.generatedForCrmUserId, lead.generatedForEmail, lead.generatedForName]
+    : [lead?.createdBy, lead?.createdByCrmUserId, lead?.createdByEmail, lead?.createdByName];
+  const leadOwner = leadOwnerValues.find(value => identity(value));
+  if (leadOwner) return userKeys.has(identity(leadOwner));
   const allowLeadOwnerFallback = Math.max(lead?.assignments?.length || 0, lead?.serviceSelections?.length || 0) <= 1;
   const assignedOwnerValues = [
     assignment?.assignedStaff, assignment?.assignedStaffCrmUserId,
@@ -121,14 +122,13 @@ function isAssignedLeadOwner(approval, lead, user) {
   return isAssignedStaff(assignment, lead, user, service);
 }
 async function filterAssignedLeadOwnerApprovals(approvals, user) {
-  const pending = approvals.filter(row => row.poReview?.stage === 'LEAD_OWNER_PENDING');
-  const leadIds = [...new Set(pending.map(row => String(row.payload?.leadId || '')).filter(mongoose.isValidObjectId))];
+  const leadIds = [...new Set(approvals.map(row => String(row.payload?.leadId || '')).filter(mongoose.isValidObjectId))];
   if (!leadIds.length) return [];
-  const leads = await Lead.find({ _id: { $in: leadIds } })
-    .select('_id generatedForUser generatedForCrmUserId generatedForName generatedForEmail createdBy createdByCrmUserId createdByName createdByEmail assignedStaff assignedStaffText assignedStaffEmail assignedStaffCrmUserId closedOnBehalfOfUser closedOnBehalfOfName closedOnBehalfOfEmail serviceSelections.assignedServiceId serviceSelections.serviceAssignmentId serviceSelections.assignedStaff serviceSelections.assignedStaffText serviceSelections.assignedStaffEmail serviceSelections.assignedStaffCrmUserId assignments.assignedServiceId assignments.serviceAssignmentId assignments.assignedStaff assignments.assignedStaffText assignments.assignedStaffEmail assignments.assignedStaffCrmUserId assignments.closedOnBehalfOfUser assignments.closedOnBehalfOfName assignments.closedOnBehalfOfEmail')
-    .lean();
+  const leads = await Lead.find({ _id: { $in: leadIds }, deletedAt: null })
+    .select(`${LEAD_OWNER_FIELDS} serviceSelections.assignedServiceId serviceSelections.serviceAssignmentId serviceSelections.assignedStaff serviceSelections.assignedStaffText serviceSelections.assignedStaffEmail serviceSelections.assignedStaffCrmUserId assignments.assignedServiceId assignments.serviceAssignmentId assignments.assignedStaff assignments.assignedStaffText assignments.assignedStaffEmail assignments.assignedStaffCrmUserId assignments.closedOnBehalfOfUser assignments.closedOnBehalfOfName assignments.closedOnBehalfOfEmail`)
+    .maxTimeMS(15000).lean();
   const leadsById = new Map(leads.map(lead => [String(lead._id), lead]));
-  return pending.filter(approval => isAssignedLeadOwner(
+  return approvals.filter(approval => isAssignedLeadOwner(
     approval,
     leadsById.get(String(approval.payload?.leadId || '')),
     user
@@ -318,6 +318,7 @@ exports.act = async (req, res) => {
   try {
     let notification;
     const result = await inTransaction(req.params.id, async ({ approval, lead, index, session }) => {
+      if (!canViewAll(req.user) && !isAssignedLeadOwner(approval, lead, req.user)) fail(403, 'Only the assigned lead owner can access this PO request.');
       requireUnchanged(approval, lead.assignments[index], lead.serviceSelections?.[index], req.body.acknowledgedPoNumberSignature);
       const paymentDate = req.body.paymentDate;
       if (event === 'FINANCE_REFER' && !userHasAnyRole(req.user, ['accounts', 'finance'])) fail(403, 'Your role cannot perform this approval step.');
@@ -396,6 +397,7 @@ exports.paymentStatus = async (req, res) => {
     const receiptDetails = { paymentDate, paymentMode, bank, referenceNumber };
     let notification;
     const result = await inTransaction(req.params.id, async ({ approval, lead, index, session }) => {
+      if (!canViewAll(req.user) && !isAssignedLeadOwner(approval, lead, req.user)) fail(403, 'Only the assigned lead owner can access this PO request.');
       if (!approval.poReview) fail(409, 'This PO is not under Finance review.');
       let annualPayment;
       if (annualPaymentSchedule(approval).length) {
@@ -452,8 +454,8 @@ async function withLeadOwnerNames(approvals) {
     const index = lead ? resolveAssignmentIndex(row, lead) : -1;
     const assignment = lead?.assignments?.[index];
     const service = lead && ownerService(row, lead, index);
-    const leadOwnerName = lead?.generatedForName || lead?.generatedForUser?.name || lead?.generatedForEmail || lead?.generatedForUser?.email
-      || lead?.createdByName || lead?.createdBy?.name || lead?.importedCreatedBy || lead?.createdByEmail || lead?.createdBy?.email
+    const leadOwnerName = lead?.generatedForUser?.name || lead?.generatedForName || lead?.generatedForEmail || lead?.generatedForUser?.email
+      || lead?.createdBy?.name || lead?.createdByName || lead?.importedCreatedBy || lead?.createdByEmail || lead?.createdBy?.email
       || assignment?.assignedStaffText || service?.assignedStaffText || assignment?.closedOnBehalfOfName
       || (lead?.assignments?.length <= 1 ? lead?.assignedStaffText || lead?.closedOnBehalfOfName : '')
       || row.payload?.leadCreatorName || row.poReview?.leadOwnerRequest?.name || '';
@@ -462,32 +464,30 @@ async function withLeadOwnerNames(approvals) {
   });
 }
 exports.list = async (req, res) => {
-  const staffView = !canView(req.user);
+  res.set?.('Cache-Control', 'private, no-store');
   try {
     const baseFilter = { type: 'purchase_order', 'poReview.stage': { $in: FINANCE_LIST_STAGES } };
     const approvals = await Approval.find(baseFilter)
       .select('clientName uniqueId approvalStatus createdByName createdAt actionAt poReview payload.specialApprovalOrigin payload.leadId payload.assignedServiceId payload.assignmentIndex payload.leadCode payload.leadCreatorName payload.poSubmittedByName payload.poSubmittedAt payload.service payload.poYearRows.poNumber payload.poYearRows.poAmount payload.poYearRows.quotationBasicAmount payload.poYearRows.quotationNumber payload.poYearRows.quotationItems.unit payload.poYearRows.quotationItems.basicAmount payload.poYearRows.fy payload.poYearRows.poFinancialYear payload.poYearRows.annualReturnYear payload.poYearRows.poNo payload.poYearRows.services')
       .sort({ updatedAt: -1 }).maxTimeMS(15000).lean();
-    if (staffView) {
-      const visible = await filterAssignedLeadOwnerApprovals(approvals, req.user);
-      return res.json({ ok: true, approvals: await withLeadOwnerNames(visible.map(row => ({ ...row, annualReturnPayments: annualPaymentSchedule(row) }))) });
-    }
     for (const approval of approvals) if (approval.payload?.specialApprovalOrigin || approval.poReview?.managementGoAhead || approval.poReview?.financeReferral) approval.approvalSource = 'Special Approval';
     const specialClosures = await require('../services/specialClosureFinance').loadSpecialClosures(approvals);
-    const schedule = annualPaymentQueue(approvals.filter(row => !row.specialClosure && !['REJECTED', 'REVISION_REQUIRED'].includes(row.approvalStatus)));
-    const listed = [...approvals, ...specialClosures].map(row => ({
+    const allRows = [...approvals, ...specialClosures];
+    const visible = canViewAll(req.user) ? allRows : await filterAssignedLeadOwnerApprovals(allRows, req.user);
+    const schedule = annualPaymentQueue(visible.filter(row => !row.specialClosure && !['REJECTED', 'REVISION_REQUIRED'].includes(row.approvalStatus)));
+    const listed = visible.map(row => ({
       ...row, annualReturnPayments: schedule.get(String(row._id)) || annualPaymentSchedule(row)
     }));
     return res.json({ ok: true, approvals: await withLeadOwnerNames(listed) });
   } catch (error) { return report(res, error); }
 };
 exports.detail = async (req, res) => {
+  res.set?.('Cache-Control', 'private, no-store');
   try {
     if (!mongoose.isValidObjectId(req.params.id)) fail(400, 'Invalid PO approval ID.');
     const approval = await Approval.findOne({ _id: req.params.id, type: 'purchase_order', poReview: { $ne: null } }).lean();
     if (!approval) fail(404, 'PO review not found.');
-    if (!canView(req.user)) {
-      if (approval.poReview?.stage !== 'LEAD_OWNER_PENDING') return res.status(403).json({ error: 'Finance review access is required.' });
+    if (!canViewAll(req.user)) {
       const visible = await filterAssignedLeadOwnerApprovals([approval], req.user);
       if (!visible.length) return res.status(403).json({ error: 'Only the assigned lead owner can view this PO request.' });
     }
@@ -495,7 +495,7 @@ exports.detail = async (req, res) => {
   } catch (error) { return report(res, error); }
 };
 exports.resendOwnerNotification = async (req, res) => {
-  if (!canView(req.user)) return res.status(403).json({ error: 'Finance review access is required.' });
+  if (!canReview(req.user)) return res.status(403).json({ error: 'Finance review access is required.' });
   try {
     if (!mongoose.isValidObjectId(req.params.id)) fail(400, 'Invalid PO approval ID.');
     const approval = await Approval.findOne({
@@ -510,6 +510,7 @@ exports.resendOwnerNotification = async (req, res) => {
     if (!lead) fail(404, 'The source lead for this PO request was not found.');
 
     const index = resolveAssignmentIndex(approval, lead);
+    if (!canViewAll(req.user) && !isAssignedLeadOwner(approval, lead, req.user)) fail(403, 'Only the assigned lead owner can access this PO request.');
     const service = ownerService(approval, lead, index);
     const snapshotOwner = [
       lead.generatedForUser, lead.generatedForName, lead.generatedForEmail, lead.createdBy, lead.createdByName, lead.createdByEmail,
@@ -545,10 +546,11 @@ exports.approveSpecialClosure = async (req, res) => {
     if (!match) fail(400, 'Invalid special closure reference.');
     const remarks = String(req.body?.remarks || '').trim();
     if (!remarks || remarks.length > 2500) fail(400, 'Enter approval remarks between 1 and 2,500 characters.');
-    const lead = await Lead.findById(match[1]).select('assignments').lean();
+    const lead = await Lead.findById(match[1]).select(`${LEAD_OWNER_FIELDS} assignments serviceSelections`).lean();
     if (!lead) fail(404, 'Lead not found.');
     let index = (lead.assignments || []).findIndex(row => String(row.assignedServiceId || row.serviceAssignmentId || '') === match[2]);
     if (index < 0 && /^\d+$/.test(match[2]) && !lead.assignments?.[Number(match[2])]?.assignedServiceId) index = Number(match[2]);
+    if (!canViewAll(req.user) && !isAssignedLeadOwner({ payload: { assignmentIndex: index } }, lead, req.user)) fail(403, 'Only the assigned lead owner can access this PO request.');
     const assignment = lead.assignments?.[index];
     if (!assignment || assignment.poStatus !== 'provisional') fail(409, 'This service is no longer awaiting a special closure approval. Refresh the list.');
     const state = require('../services/provisionalFreeze').provisionalState(assignment);

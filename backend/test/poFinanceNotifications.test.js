@@ -234,7 +234,7 @@ test('Finance Approval is visible to authenticated users and sidebar refreshes a
   assert.match(app, /path="\/finance-approval" element=\{<ProtectedRoute>/);
   assert.match(sidebar, /api\.get\('\/auth\/me'\)/);
   assert.match(sidebar, /setSidebarUser\(data\.user\)/);
-  assert.match(financeController, /filterAssignedLeadOwnerApprovals\(approvals, req\.user\)/);
+  assert.match(financeController, /filterAssignedLeadOwnerApprovals\(allRows, req\.user\)/);
   assert.match(financeController, /exports\.resendOwnerNotification/);
 });
 
