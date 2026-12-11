@@ -67,7 +67,7 @@ test('No Owner Leads refreshes eligibility in a throttled background scan withou
   assert.doesNotMatch(routes, /await refreshNoOwnerLeads\(\)/);
   assert.match(routes, /No Owner Leads on-read refresh failed/);
   assert.match(routes, /router\.get\('\/', requireAuth, refreshNoOwnerPool, cacheRead, leadCtrl\.listLeads\)/);
-  assert.match(controller, /requestedWorkspace === 'no-owner' \? \{\} : await leadAccessFilter/);
+  assert.match(controller, /requestedWorkspace === 'no-owner'\s*\? noOwnerWorkspaceFilter\(\)\s*: await leadAccessFilter/);
   assert.match(controller, /\? \[noOwnerWorkspaceFilter\(\)\]/);
   assert.match(controller, /pendingRelease: true/);
   assert.match(controller, /if \(workspace === 'no-owner'\)/);

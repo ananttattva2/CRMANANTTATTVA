@@ -23,6 +23,7 @@ function createCrmCache({ store, revisions, namespace = 'crm:production:v1', ttl
   const digest = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
   const keyFor = (req, revision) => `${namespace}:${revision}:${digest({
     path: req.originalUrl.split('?')[0],
+    leadVisibilityVersion: /\/leads(?:\/|\?|$)/i.test(req.originalUrl) ? 2 : undefined,
     query: Object.fromEntries(Object.entries(req.query || {}).filter(([key]) => key !== '_')),
     // Authentication runs on every request, even on a cache hit. Include the
     // current user document to separate roles, teams and changed permissions.

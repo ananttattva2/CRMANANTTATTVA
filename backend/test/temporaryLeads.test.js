@@ -77,3 +77,37 @@ test('temporary lead follow-ups use the full upcoming and previous tracker workf
   assert.match(temporaryController, /String\(entry\.status[\s\S]*=== 'open'[\s\S]*status: 'updated'/);
   assert.match(calendarController, /String\(entry\.status[\s\S]*=== 'open'[\s\S]*status: 'updated'/);
 });
+
+test('Hot and Cold lead scopes use the current user and include assigned editors', async t => {
+  const Team = require('../src/models/Team');
+  const { leadAccessFilter } = require('../src/controllers/leadController');
+  const { temporaryLeadAccessFilter } = require('../src/controllers/temporaryLeadController');
+  t.mock.method(Team, 'find', () => assert.fail('Lead directories should use individual visibility'));
+  const user = { _id: '507f1f77bcf86cd799439011', role: 'manager' };
+  const hot = await leadAccessFilter(user);
+  const cold = await temporaryLeadAccessFilter(user);
+  for (const conditions of [hot.$or, cold.$or[0].$or]) {
+    assert.deepEqual(conditions.find(item => item.createdBy), { createdBy: { $in: [user._id] } });
+    assert.deepEqual(conditions.find(item => item.secondaryCreatedBy), { secondaryCreatedBy: { $in: [user._id] } });
+  }
+  for (const role of ['admin', 'superadmin']) {
+    assert.deepEqual(await leadAccessFilter({ ...user, role }), {});
+    assert.deepEqual(await temporaryLeadAccessFilter({ ...user, role }), {});
+  }
+});
+
+test('Cold Lead editor can be assigned and removed independently of ownership', async t => {
+  const TemporaryLead = require('../src/models/TemporaryLead');
+  const User = require('../src/models/User');
+  const { reassign } = require('../src/controllers/temporaryLeadController');
+  const row = { createdBy: '507f1f77bcf86cd799439011', status: 'DRAFT', async save() {}, async populate() {} };
+  const editor = '507f1f77bcf86cd799439012';
+  t.mock.method(TemporaryLead, 'findById', async () => row);
+  t.mock.method(User, 'findOne', () => ({ select: async () => ({ _id: editor }) }));
+  const response = { json: result => assert.equal(result.ok, true) };
+  for (const userId of [editor, '']) {
+    await reassign({ params: { id: '507f1f77bcf86cd799439013' }, body: { userId, mode: 'editor' } }, response);
+    assert.equal(row.secondaryCreatedBy, userId || null);
+    assert.equal(row.createdBy, '507f1f77bcf86cd799439011');
+  }
+});

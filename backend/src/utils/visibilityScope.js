@@ -14,7 +14,7 @@ function buildIdentityConditions(paths, identities) {
   })));
 }
 
-async function getVisibleUserScope(user) {
+async function getVisibleUserScope(user, { includeTeam = true } = {}) {
   if (!user?._id) return { ids: [], identities: [] };
   const roles = getUserRoles(user);
   const roleFamilies = roles.map((role) => role.replace(/-/g, ''));
@@ -22,7 +22,7 @@ async function getVisibleUserScope(user) {
 
   const visibleUsers = [user];
   const hasManagerScope = roleFamilies.some((role) => ['manager', 'teammanager', 'operationhead', 'operationshead', 'management'].includes(role));
-  if (hasManagerScope) {
+  if (includeTeam && hasManagerScope) {
     const managedTeams = await Team.find({
       $or: [
         { manager: user._id },

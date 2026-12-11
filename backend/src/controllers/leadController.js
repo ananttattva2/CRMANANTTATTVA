@@ -198,7 +198,7 @@ const { reassignPurchaseOrderAssignments, poProofManifest } = require('../servic
 const { enrichPoRowsWithLatestQuotation, enrichOriginalPoRowsWithQuotation } = require('../services/poQuotationResolver');
 
 async function leadAccessFilter(user, { includeShared = false } = {}) {
-  const scope = await getVisibleUserScope(user);
+  const scope = await getVisibleUserScope(user, { includeTeam: false });
   const owned = ownerFilter(scope, 'createdBy', 'assignedTo', [
     'createdByCrmUserId',
     'createdByName',
@@ -1115,7 +1115,7 @@ async function getNextLeadCode() {
   return `${LEAD_CODE_PREFIX}${String(latestNumber + 1).padStart(4, '0')}`;
 }
 
-async function createLeadRecord(rawBody, user) {
+async function createLeadRecord(rawBody, user, { secondaryCreatedBy } = {}) {
   const data = setProvisionalClosureDeadlines(cleanBody(rawBody));
   if (data.assignedTo || (data.assignments || []).some(row => row.assignedTo)) { const error = new Error('Finance must finally approve the service Purchase Order before assigning a manager.'); error.statusCode = 409; throw error; }
   const commercialError = (data.assignments || []).flatMap((row) => row.poYearRows || []).map(validatePoCommercialDetails).find(Boolean);
@@ -1167,6 +1167,7 @@ async function createLeadRecord(rawBody, user) {
   return Lead.create({
     ...data,
     leadCode: await getNextLeadCode(),
+    secondaryCreatedBy,
     createdBy: user?._id,
     createdByName,
     createdByEmail,
@@ -1476,10 +1477,7 @@ exports.searchCompanies = async (req, res) => {
     { companyIdentity: { $regex: escaped, $options: 'i' } },
     { company: { $regex: escaped, $options: 'i' } }
   ] };
-  // Company discovery is global for authenticated CRM users. Otherwise a lead
-  // owned by another user is incorrectly shown as a brand-new company and the
-  // intended cross-user Add Services workflow can never be opened.
-  const leads = await Lead.find(searchFilter)
+  const leads = await Lead.find(combineAccessFilters(searchFilter, await leadAccessFilter(req.user)))
     .populate('assignedTo', 'name email avatarUrl role')
     .populate('closedBy', 'name email avatarUrl role')
     .populate('createdBy', 'name email')
@@ -1498,7 +1496,9 @@ exports.listLeads = async (req, res) => {
   const requestedWorkspace = String(req.query.workspace || '').trim().toLowerCase();
   // The No Owner workspace is itself restricted by the exact inactivity and
   // closure filter, so every CRM user may see the shared eligible pool.
-  const accessFilter = requestedWorkspace === 'no-owner' ? {} : await leadAccessFilter(req.user, { includeShared: true });
+  const accessFilter = requestedWorkspace === 'no-owner'
+    ? noOwnerWorkspaceFilter()
+    : await leadAccessFilter(req.user);
   const accessMs = Number(process.hrtime.bigint() - accessStartedAt) / 1e6;
   const paginated = req.query.page !== undefined || req.query.limit !== undefined || req.query.paginated === 'true';
 
@@ -1933,9 +1933,7 @@ exports.updateLead = async (req, res) => {
   try {
     const addServicesMode = req.body?.addServicesMode === true;
     const assignmentOnlyUpdate = isAssignmentOnlyLeadUpdate(req.body);
-    const lead = addServicesMode
-      ? await Lead.findById(req.params.id)
-      : await Lead.findOne(combineAccessFilters({ _id: req.params.id }, await leadAccessFilter(req.user, { includeShared: true })));
+    const lead = await Lead.findOne(combineAccessFilters({ _id: req.params.id }, await leadAccessFilter(req.user, { includeShared: true })));
     if (!lead) return res.status(404).json({ error: 'Lead not found or not accessible' });
     const sharedClaim = isSharedLead(lead.toObject());
     if (!sharedClaim && req.body?.noOwner?.active) return res.status(409).json({ error: 'This lead already has an owner. Refresh No Owner Leads before continuing.' });

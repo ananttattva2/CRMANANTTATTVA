@@ -6,7 +6,7 @@ const CalendarItem = require('../models/CalendarItem');
 const User = require('../models/User');
 const mongoose = require('mongoose');
 const { normalizeCompanyIdentity } = require('../services/crmRecordPersistence');
-const { createLeadRecordInternal } = require('./leadController');
+const { createLeadRecordInternal, leadAccessFilter } = require('./leadController');
 const { getVisibleUserScope, ownerFilter } = require('../utils/visibilityScope');
 
 const combineFilters = (...filters) => {
@@ -15,7 +15,14 @@ const combineFilters = (...filters) => {
 };
 
 async function temporaryLeadAccessFilter(user) {
-  return ownerFilter(await getVisibleUserScope(user), 'createdBy', '', ['createdByName', 'createdByEmail']);
+  const scope = await getVisibleUserScope(user, { includeTeam: false });
+  if (scope === null) return {};
+  return {
+    $or: [
+      ownerFilter(scope, 'createdBy', '', [], ['secondaryCreatedBy']),
+      combineFilters({ createdBy: null }, ownerFilter(scope, '', '', ['createdByName', 'createdByEmail']))
+    ]
+  };
 }
 
 exports.temporaryLeadAccessFilter = temporaryLeadAccessFilter;
@@ -138,7 +145,7 @@ exports.list = async (req, res) => {
   const ownerScope = combineFilters(accessFilter, allocationOwner === 'unassigned' ? { createdBy: null } : mongoose.Types.ObjectId.isValid(allocationOwner) ? { createdBy: allocationOwner } : {});
   if (req.query.view === 'review' && req.query.snapshot === 'true') {
     const rows = await TemporaryLead.find(scopedFilter)
-      .select('tempLeadCode clientName status isActive createdAt createdBy createdByName createdByEmail followUpRemarks')
+      .select('tempLeadCode clientName status isActive createdAt createdBy secondaryCreatedBy createdByName createdByEmail followUpRemarks')
       .populate('createdBy', 'name email')
       .sort({ createdAt: -1 })
       .maxTimeMS(15000)
@@ -159,18 +166,26 @@ exports.list = async (req, res) => {
 
 exports.reassign = async (req, res) => {
   const userId = String(req.body?.userId || '').trim();
-  if (!mongoose.Types.ObjectId.isValid(req.params.id) || !mongoose.Types.ObjectId.isValid(userId)) {
+  const editorMode = req.body?.mode === 'editor';
+  if (!mongoose.Types.ObjectId.isValid(req.params.id) || ((userId || !editorMode) && !mongoose.Types.ObjectId.isValid(userId))) {
     return res.status(400).json({ error: 'Select a valid CRM user.' });
   }
 
   const [row, target] = await Promise.all([
     TemporaryLead.findById(req.params.id),
-    User.findOne({ _id: userId, isActive: { $ne: false } }).select('_id name email role')
+    userId ? User.findOne({ _id: userId, isActive: { $ne: false } }).select('_id name email role') : null
   ]);
   if (!row) return res.status(404).json({ error: 'Temporary lead not found.' });
-  if (!target) return res.status(404).json({ error: 'Active CRM user not found.' });
+  if (userId && !target) return res.status(404).json({ error: 'Active CRM user not found.' });
   if (row.status === 'CONVERTED') {
     return res.status(409).json({ error: 'This record is already a permanent lead. Reassign it from the Leads tab.' });
+  }
+
+  if (editorMode) {
+    row.secondaryCreatedBy = target?._id || null;
+    await row.save();
+    await row.populate('createdBy', 'name email role');
+    return res.json({ ok: true, message: target ? 'Cold lead editor assigned.' : 'Cold lead editor removed.', temporaryLead: row });
   }
 
   const previousUserId = id => String(id || '');
@@ -224,12 +239,14 @@ exports.convert = async (req, res) => {
   if (!row) return res.status(404).json({ error: 'Temporary lead not found.' });
   if (row.pipelineClosedAt) return res.status(409).json({ error: 'Closed cold leads cannot be converted.' });
   if (row.status === 'CONVERTED') {
-    const lead = row.convertedLead ? await Lead.findById(row.convertedLead).lean() : null;
+    const lead = row.convertedLead
+      ? await Lead.findOne(combineFilters({ _id: row.convertedLead }, await leadAccessFilter(req.user))).lean()
+      : null;
     return res.json({ ok: true, temporaryLead: row, lead, alreadyConverted: true });
   }
   const duplicate = await Lead.findOne({ companyIdentity: row.companyIdentity }).select('_id leadCode company').lean();
   if (duplicate) return res.status(409).json({ error: `${duplicate.company} already exists as ${duplicate.leadCode}.`, code: 'DUPLICATE_LEAD_COMPANY', duplicate });
-  const lead = await createLeadRecordInternal({ company: row.clientName, contactPerson: row.personName, emails: row.email, mobileNo1: row.phone, industryType: row.sector, status: 'Potential - Interested', workflowStatus: 'draft', source: 'Temporary Lead', notes: `Converted from ${row.tempLeadCode}` }, req.user);
+  const lead = await createLeadRecordInternal({ company: row.clientName, contactPerson: row.personName, emails: row.email, mobileNo1: row.phone, industryType: row.sector, status: 'Potential - Interested', workflowStatus: 'draft', source: 'Temporary Lead', notes: `Converted from ${row.tempLeadCode}`, generatedForUser: row.createdBy, generatedForName: row.createdByName, generatedForEmail: row.createdByEmail }, req.user, { secondaryCreatedBy: row.secondaryCreatedBy });
   await LeadActivity.create({ lead: lead._id, type: 'lead_created', title: 'Lead created from temporary lead', description: `${row.tempLeadCode} converted for ${row.clientName}`, actor: req.user._id });
   row.status = 'CONVERTED'; row.convertedLead = lead._id; row.convertedLeadCode = lead.leadCode; row.convertedAt = new Date();
   await row.save();

@@ -4,11 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { buildAppendOnlyServicePatchInternal } = require('../src/controllers/leadController');
 
-test('company search is global so another CRM user can find an existing lead', () => {
+test('company search uses the same access filter as the lead directory', () => {
   const controller = fs.readFileSync(path.resolve(__dirname, '../src/controllers/leadController.js'), 'utf8');
   const searchBlock = controller.slice(controller.indexOf('exports.searchCompanies'), controller.indexOf('exports.listLeads'));
-  assert.match(searchBlock, /Lead\.find\(searchFilter\)/);
-  assert.doesNotMatch(searchBlock, /leadAccessFilter\(req\.user\)/);
+  assert.match(searchBlock, /Lead\.find\(combineAccessFilters\(searchFilter, await leadAccessFilter\(req\.user\)\)\)/);
 });
 
 test('service contribution notifications use the selected service owner without replacing the stored lead owner', () => {

@@ -18,6 +18,7 @@ const TemporaryLeadSchema = new mongoose.Schema({
   status: { type: String, enum: ['DRAFT', 'CONVERTED'], default: 'DRAFT', index: true },
   isActive: { type: Boolean, default: true, index: true },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  secondaryCreatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true },
   createdByName: { type: String, trim: true },
   createdByEmail: { type: String, trim: true, lowercase: true },
   convertedLead: { type: mongoose.Schema.Types.ObjectId, ref: 'Lead' },
