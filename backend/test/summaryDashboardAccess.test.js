@@ -44,3 +44,12 @@ test('Summary API, service drilldown and Operations export routes apply the prim
   assert.ok(sidebar.includes("item.label === 'Summary Dashboard' && !summaryDashboardViews(sidebarUser).length"));
   assert.ok(sidebar.includes('summaryDashboardLanding(sidebarUser)'));
 });
+
+test('Revenue Pipeline page, navigation aliases and APIs use the same Sales primary-role rule', () => {
+  const source = file => fs.readFileSync(path.resolve(__dirname, file), 'utf8');
+  const routes = source('../src/routes/leads.js'), app = source('../../frontend/src/App.jsx'), sidebar = source('../../frontend/src/components/dashboard/Sidebar.jsx');
+  assert.ok(routes.includes("'/pipeline-revenue', requireAuth, requireSummaryDashboardView('sales'), cacheRead"));
+  assert.ok(routes.includes("'/pipeline-revenue/:kind/:id/services', requireAuth, requireSummaryDashboardView('sales'), revenueCtrl.services"));
+  assert.ok(app.includes('path="/sales/lead-pipeline" element={<ProtectedRoute dashboardView="sales">'));
+  assert.ok(sidebar.includes("item.path === '/sales/lead-pipeline' && !summaryDashboardViews(sidebarUser).includes('sales')"));
+});

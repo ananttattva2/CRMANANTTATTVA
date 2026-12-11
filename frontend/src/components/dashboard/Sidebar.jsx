@@ -83,6 +83,7 @@ export default function Sidebar({ currentUser, collapsed, onToggleCollapsed, onC
     return path.includes('?') ? path === currentPath : path === location.pathname && !location.search
   }
   function canShowItem(item) {
+    if (item.path === '/sales/lead-pipeline' && !summaryDashboardViews(sidebarUser).includes('sales')) return false;
     if (item.label === 'Summary Dashboard' && !summaryDashboardViews(sidebarUser).length) return false;
     if (Array.isArray(item.roles) && !hasAnyRole(sidebarUser, item.roles)) return false
     if (item.label === 'User Management' && !canChooseDashboard) return false

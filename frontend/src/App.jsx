@@ -176,7 +176,7 @@ function App(){
         <Route path="/document-viewer" element={<ProtectedRoute><DocumentViewer/></ProtectedRoute>} />
         <Route path="/integrations/teams" element={<ProtectedRoute><MicrosoftTeamsIntegration/></ProtectedRoute>} />
         <Route path="/assistant" element={<ProtectedRoute><AssistantPage/></ProtectedRoute>} />
-        <Route path="/sales/lead-pipeline" element={<ProtectedRoute><LeadPipeline key="/sales/lead-pipeline"/></ProtectedRoute>} />
+        <Route path="/sales/lead-pipeline" element={<ProtectedRoute dashboardView="sales"><LeadPipeline key="/sales/lead-pipeline"/></ProtectedRoute>} />
         <Route path="/sales/lead-generation" element={<ProtectedRoute><LeadGeneration/></ProtectedRoute>} />
         <Route path="/sales/lead-allocate" element={<ProtectedRoute allowedRoles={['admin', 'superadmin']}><LeadAllocate/></ProtectedRoute>} />
         <Route path="/sales/lead-generation/temporary" element={<Navigate to="/sales/lead-generation?tab=temporary" replace />} />

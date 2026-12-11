@@ -8,6 +8,7 @@ test('actual authenticated routes enforce DB primary role for pages, service dri
   t.mock.method(require('../src/models/User'), 'findById', () => query(user));
   t.mock.method(require('../src/models/UserSession'), 'updateOne', async () => ({}));
   t.mock.method(require('../src/models/AuditLog'), 'create', async () => ({}));
+  t.mock.method(require('../src/services/crmCache'), 'cacheRead', (_req, _res, next) => next());
   const revenue = require('../src/controllers/leadRevenueController');
   t.mock.method(revenue, 'pipeline', (req, res) => res.json({ role: req.user.role }));
   t.mock.method(revenue, 'services', (req, res) => res.json({ role: req.user.role }));
@@ -30,6 +31,8 @@ test('actual authenticated routes enforce DB primary role for pages, service dri
     user = { _id: '507f1f77bcf86cd799439011', isActive: true, ...profile };
     assert.equal(await get('/leads/summary-dashboard?role=superadmin'), sales);
     assert.equal(await get('/leads/summary-dashboard/hot/fixture/services'), sales);
+    assert.equal(await get('/leads/pipeline-revenue?view=sales-rep-v6&role=sales'), sales);
+    assert.equal(await get('/leads/pipeline-revenue/hot/fixture/services'), sales);
     assert.equal(await get('/insights/annual-return-operations?export=true&role=superadmin'), operations);
   }
   assert.equal(await get('/leads/summary-dashboard', false), 401);

@@ -35,8 +35,8 @@ function refreshNoOwnerPool(req, _res, next) {
 }
 router.get('/summary-dashboard', requireAuth, requireSummaryDashboardView('sales'), revenueCtrl.pipeline);
 router.get('/summary-dashboard/:kind/:id/services', requireAuth, requireSummaryDashboardView('sales'), revenueCtrl.services);
-router.get('/pipeline-revenue', requireAuth, cacheRead, revenueCtrl.pipeline);
-router.get('/pipeline-revenue/:kind/:id/services', requireAuth, revenueCtrl.services);
+router.get('/pipeline-revenue', requireAuth, requireSummaryDashboardView('sales'), cacheRead, revenueCtrl.pipeline);
+router.get('/pipeline-revenue/:kind/:id/services', requireAuth, requireSummaryDashboardView('sales'), revenueCtrl.services);
 router.get('/revenue/:kind/:id', requireAuth, revenueCtrl.get);
 router.post('/revenue/:kind/:id', requireAuth, revenueCtrl.add);
 router.patch('/revenue/:kind/:id/:entryId', requireAuth, revenueCtrl.correct);
