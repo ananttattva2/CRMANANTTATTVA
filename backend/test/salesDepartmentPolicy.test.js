@@ -181,3 +181,29 @@ test('Sales documents retain active management sharing separately from employee 
   creator.isActive = false; assert.equal(await revalidate(job), false);
   assert.equal(await revalidate({ ...job, scope: {} }), false);
 });
+
+test('automatic scan can deliver a freshly queued report without waiting another minute', async t => {
+  const start = new Date('2026-12-11T08:10:00Z');
+  t.mock.timers.enable({ apis: ['Date'], now: +start });
+  const previous = process.env.TEAMS_INTEGRATION_ENABLED; process.env.TEAMS_INTEGRATION_ENABLED = 'true';
+  t.after(() => { if (previous === undefined) delete process.env.TEAMS_INTEGRATION_ENABLED; else process.env.TEAMS_INTEGRATION_ENABLED = previous; });
+  roster(t);
+  const department = { key: 'sales', name: 'Sales', crmTeamIds: [], enabled: true, audienceReviewed: true, dailyReport: true, events: false, reportTransport: 'webhook' };
+  const config = { enabled: true, testMode: false, approvals: false, reportTime: '13:40', departments: [department] };
+  t.mock.method(models.Config, 'findById', () => query(config));
+  t.mock.method(models.Document, 'find', () => ({ ...query([]), sort() { return this; }, limit() { return this; } }));
+  t.mock.method(models.Report, 'findOne', () => query({ _id: 'report-fixture', scope: {}, date: '2026-12-10', snapshot: { name: 'Sales', metrics: {} } }));
+  t.mock.method(require('../src/services/microsoftTeams/storage'), 'assertReady', async () => {});
+  let queuedAt, delivered = false;
+  t.mock.method(models.Delivery, 'create', async job => { t.mock.timers.tick(2000); queuedAt = new Date(); return job; });
+  t.mock.method(models.Delivery, 'updateMany', async () => ({}));
+  const webhook = require('../src/services/microsoftTeams/webhook');
+  t.mock.method(webhook, 'reportTarget', () => ({ type: 'webhook', department: 'sales', binding: 'fixture' }));
+  t.mock.method(webhook, 'deliver', async (_, options = {}) => {
+    assert.ok(queuedAt);
+    assert.ok(+(options.now || new Date()) >= +queuedAt, 'delivery cutoff must include the newly queued report');
+    delivered = true; return { state: 'accepted' };
+  });
+  const result = await require('../src/services/microsoftTeams/automation').scan(start);
+  assert.deepEqual(result.failures, []); assert.equal(delivered, true);
+});
