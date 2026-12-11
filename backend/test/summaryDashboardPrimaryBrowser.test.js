@@ -42,6 +42,8 @@ test('browser hides secondary-role tabs, redirects wrong URLs, hides generic Man
       await page.evaluate(() => { const button = [...document.querySelectorAll('button')].find(button => button.textContent.includes('Dashboards & Reports')); if (button && button.getAttribute('aria-expanded') !== 'true') button.click(); });
       await page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent.includes('User Performance')));
       assert.equal(await page.evaluate(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Summary Dashboard')), profile.sidebar);
+      await page.evaluate(() => { const button = document.querySelector('button[aria-label="Lead Management"]'); if (button && button.getAttribute('aria-expanded') !== 'true') button.click(); });
+      await page.waitForFunction(() => document.querySelector('button[aria-label="Lead Management"]')?.getAttribute('aria-expanded') === 'true');
       assert.equal(await page.evaluate(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Revenue Pipeline')), ['sales','admin','superadmin'].includes(profile.user.role));
       assert.deepEqual(errors, []); await page.close();
     }
