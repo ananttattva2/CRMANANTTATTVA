@@ -165,6 +165,7 @@ test('new-lead source queues no customer data and deduplicates without modifying
   await scanNewLeads(department, true); await scanNewLeads(department, true);
   assert.equal(jobs.size, 1);
   assert.equal([...jobs.values()][0].scope.eventSource, 'lead-created');
+  assert.ok([...jobs.values()][0].payload.actions[0].url.endsWith('/sales/lead-generation'));
 });
 test('Sales documents retain active management sharing separately from employee eligibility', async t => {
   roster(t); const current = await resolver.salesRoster();

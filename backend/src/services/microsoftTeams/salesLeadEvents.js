@@ -24,7 +24,7 @@ async function scanNewLeads(department, test) {
     await require('./queue').enqueue({ dedupeKey: `sales:lead-created:${test ? 'test' : 'live'}:${id(lead)}`, kind: 'event', department: 'sales', test,
       scope: { ...require('./automation').departmentScope(department), cohort: roster.fingerprint, eventSource: 'lead-created' },
       reference: id(lead), target: require('./webhook').reportTarget(department),
-      payload: require('./cards').card('New Sales lead', [['Details', 'Sign in to CRM to view authorized lead details.']], `${baseUrl()}/sale/lead-generation`, [], test) });
+      payload: require('./cards').card('New Sales lead', [['Details', 'Sign in to CRM to view authorized lead details.']], `${baseUrl()}/sales/lead-generation`, [], test) });
   }
   if (rows.length) await Cursor.updateOne({ _id: cursor._id, afterTime: cursor.afterTime, afterId: cursor.afterId || null },
     { $set: { afterTime: rows.at(-1).createdAt, afterId: rows.at(-1)._id } });
