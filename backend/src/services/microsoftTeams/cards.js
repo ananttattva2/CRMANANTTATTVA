@@ -8,6 +8,7 @@ function card(title, facts, link, actions = [], test = false) {
   return value;
 }
 function reportCard(report, test) {
+  if (report.department === 'sales' || report.snapshot.department === 'sales') return require('./salesReportCard').salesReportCard(report, test);
   return card(`${report.snapshot.name} daily report`, [['Date IST', report.date], ...Object.entries(report.snapshot.metrics)], `${baseUrl()}/integrations/teams?report=${report._id}`, [], test);
 }
 function approvalCard(request, quotation, test) {

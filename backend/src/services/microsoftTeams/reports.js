@@ -25,8 +25,8 @@ async function departmentSnapshot(department, label) {
     require('../../models/TemporaryLead').find({ ...owner, createdAt, isActive: { $ne: false } }).maxTimeMS(15000).lean(),
     require('../../models/Client').find({ ...owner, createdAt }).maxTimeMS(15000).lean(),
     require('../../models/SupportTicket').find({ createdAt, $or: [owner, { assignedTo: { $in: ids } }] }).select('createdBy assignedTo status').maxTimeMS(15000).lean(),
-    require('../../models/Quotation').find({ ...owner, createdAt }).select('status grandTotal').maxTimeMS(15000).lean(),
-    require('../../models/ProformaInvoice').find({ ...owner, createdAt }).select('status grandTotal').maxTimeMS(15000).lean()
+    require('../../models/Quotation').find({ ...owner, createdAt }).select('createdBy status grandTotal').maxTimeMS(15000).lean(),
+    require('../../models/ProformaInvoice').find({ ...owner, createdAt }).select('createdBy status grandTotal').maxTimeMS(15000).lean()
   ]);
   const ticketStats = users.map(user => {
     const own = tickets.filter(ticket => id(ticket.assignedTo || ticket.createdBy) === id(user));
@@ -46,7 +46,16 @@ async function departmentSnapshot(department, label) {
   };
   return { department: department.key, name: department.name, date: label, timezone: 'Asia/Kolkata', metrics,
     note: 'Daily report covers records created during the previous IST calendar day; statuses are observed at generation. Invoice totals are billed amounts, not payments received.',
-    staff: work.users.map(row => ({ id: id(row.id), name: row.name, role: row.role, leads: row.totalLeads, clients: row.clientMasters, actions: row.activityCount, activeSeconds: row.activeSeconds, tickets: row.tickets.total })) };
+    staff: work.users.map(row => {
+      const quotes = quotations.filter(item => id(item.createdBy) === id(row.id));
+      const ownInvoices = invoices.filter(item => id(item.createdBy) === id(row.id));
+      return { id: id(row.id), name: row.name, role: row.role, leads: row.totalLeads, closedLeads: row.closedLeads,
+        coldLeads: row.temporaryLeads, clients: row.clientMasters, pendingClients: row.pendingClients,
+        actions: row.activityCount, activeSeconds: row.activeSeconds, tickets: row.tickets.total, openTickets: row.tickets.open,
+        quotations: quotes.length, approvedQuotations: quotes.filter(item => item.status === 'approved').length,
+        pendingQuotations: quotes.filter(item => ['submitted', 'admin_approved'].includes(item.status)).length,
+        invoices: ownInvoices.length, issuedInvoiceTotal: ownInvoices.filter(item => item.status === 'issued').reduce((sum, item) => sum + Number(item.grandTotal || 0), 0) };
+    }) };
 }
 async function reportBytes(snapshot, format) {
   if (format === 'xlsx') {
@@ -54,8 +63,9 @@ async function reportBytes(snapshot, format) {
     const sheet = workbook.addWorksheet('Department summary');
     sheet.addRows([['Ananttattva CRM', snapshot.name], ['Date IST', snapshot.date], ...Object.entries(snapshot.metrics), ['Definition', snapshot.note]]);
     sheet.columns = [{ width: 48 }, { width: 80 }];
-    const staff = workbook.addWorksheet('Staff'); staff.addRow(['Name', 'Role', 'Leads', 'Client Masters', 'Actions', 'Active seconds', 'Tickets']);
-    snapshot.staff.forEach(row => staff.addRow([row.name, row.role, row.leads, row.clients, row.actions, row.activeSeconds, row.tickets]));
+    const staff = workbook.addWorksheet('Staff');
+    staff.addRow(['Name', 'Role', 'Leads', 'Closed leads', 'Cold leads', 'Client Masters', 'Pending clients', 'Quotations', 'Approved quotations', 'Pending quotations', 'Invoices', 'Issued invoice INR', 'Actions', 'Active seconds', 'Tickets', 'Open tickets']);
+    snapshot.staff.forEach(row => staff.addRow([row.name, row.role, row.leads, row.closedLeads ?? 'Not available', row.coldLeads ?? 'Not available', row.clients, row.pendingClients ?? 'Not available', row.quotations ?? 'Not available', row.approvedQuotations ?? 'Not available', row.pendingQuotations ?? 'Not available', row.invoices ?? 'Not available', row.issuedInvoiceTotal ?? 'Not available', row.actions, row.activeSeconds, row.tickets, row.openTickets ?? 'Not available']));
     staff.columns.forEach(column => { column.width = 22; });
     return { bytes: Buffer.from(await workbook.xlsx.writeBuffer()), mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
   }
@@ -67,6 +77,16 @@ async function reportBytes(snapshot, format) {
     };
     line('Ananttattva CRM - Department report', 16); line(`${snapshot.name} | ${snapshot.date} IST`, 13);
     for (const [key, value] of Object.entries(snapshot.metrics)) line(`${key}: ${value}`);
+    line('Employee breakdown', 14);
+    for (const row of snapshot.staff) {
+      line(row.name || 'Unnamed employee', 12);
+      const show = value => value ?? 'Not available';
+      line(`Leads: ${show(row.leads)} | Closed: ${show(row.closedLeads)} | Cold: ${show(row.coldLeads)}`);
+      line(`Clients: ${show(row.clients)} | Pending clients: ${show(row.pendingClients)} | Actions: ${show(row.actions)}`);
+      line(`Quotations: ${show(row.quotations)} | Approved: ${show(row.approvedQuotations)} | Pending: ${show(row.pendingQuotations)}`);
+      line(`Invoices: ${show(row.invoices)} | Issued billing INR: ${show(row.issuedInvoiceTotal)}`);
+      line(`Tickets: ${show(row.tickets)} | Open: ${show(row.openTickets)} | Tracked active seconds: ${show(row.activeSeconds)}`);
+    }
     line(snapshot.note, 9);
     return { bytes: Buffer.from(doc.output('arraybuffer')), mime: 'application/pdf' };
   }
