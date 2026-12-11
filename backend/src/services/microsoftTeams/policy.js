@@ -12,7 +12,7 @@ function baseUrl() {
 function dayAt(date = new Date()) {
   return new Date(+date + 19800000).toISOString().slice(0, 10);
 }
-function dueDate(now, time = '16:45') {
+function dueDate(now, time = '13:40') {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw fail('INVALID_REPORT_TIME');
   const today = dayAt(now);
   return +now >= +new Date(`${today}T${time}:00+05:30`) ? today : null;
@@ -43,7 +43,7 @@ function normalizeConfig(input, previous = {}, now = new Date()) {
       events: row.events === true, documents: row.documents === true,
       eventsFrom: old?.events && row.events && old.eventsFrom ? old.eventsFrom : now };
   });
-  const reportTime = String(input.reportTime || '16:45'); dueDate(now, reportTime);
+  const reportTime = String(input.reportTime || '13:40'); dueDate(now, reportTime);
   return { enabled: input.enabled === true, approvals: input.approvals === true, testMode: input.testMode !== false, reportTime, departments };
 }
 function enabled(config) { return process.env.TEAMS_INTEGRATION_ENABLED === 'true' && config?.enabled === true; }

@@ -11,7 +11,7 @@ const wrap = handler => async (req, res) => {
   try { await handler(req, res); }
   catch (error) { res.status(error.status || (error.name === 'CastError' ? 400 : 503)).json({ error: error.code && typeof error.code === 'string' ? error.code : 'TEAMS_OPERATION_UNAVAILABLE' }); }
 };
-async function configuration() { return await Config.findById('default').lean() || { enabled: false, approvals: false, testMode: true, reportTime: '16:45', departments: [] }; }
+async function configuration() { return await Config.findById('default').lean() || { enabled: false, approvals: false, testMode: true, reportTime: '13:40', departments: [] }; }
 async function departmentAccess(user, key, scope) {
   const config = await configuration(), department = config.departments.find(row => row.key === key);
   if (!department || !await canReadDepartment(user, department) || (scope && !await canReadDepartment(user, scope))) throw fail('DEPARTMENT_ACCESS_DENIED', 403);

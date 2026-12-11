@@ -12,14 +12,14 @@ const TENANT='11111111-1111-4111-8111-111111111111',CLIENT='22222222-2222-4222-8
 function env(t,values){const old=Object.fromEntries(Object.keys(values).map(k=>[k,process.env[k]]));Object.assign(process.env,values);t.after(()=>{for(const[k,v]of Object.entries(old))v===undefined?delete process.env[k]:process.env[k]=v})}
 const department={key:'sales',name:'Sales',crmTeamIds:['507f1f77bcf86cd799439011'],teamsTeamId:TENANT,channelId:'19:sales-example@thread.tacv2',audienceReviewed:true,enabled:true};
 
-test('16:45 IST scheduling, previous-day period, midnight/year boundaries and Sunday are exact',()=>{
- assert.equal(policy.dueDate(new Date('2026-12-06T11:14:59Z')),null);
- assert.equal(policy.dueDate(new Date('2026-12-06T11:15:00Z')),'2026-12-06');
+test('13:40 IST scheduling, previous-day period, midnight/year boundaries and Sunday are exact',()=>{
+ assert.equal(policy.dueDate(new Date('2026-12-06T08:09:59Z')),null);
+ assert.equal(policy.dueDate(new Date('2026-12-06T08:10:00Z')),'2026-12-06');
  assert.equal(policy.dueDate(new Date('2026-12-06T03:30:00Z'),'09:00'),'2026-12-06');
  assert.equal(policy.previousDay('2027-01-01'),'2026-12-31');
  assert.equal(policy.dayAt(new Date('2026-12-31T18:30:00Z')),'2027-01-01');
  assert.throws(()=>policy.dueDate(new Date(),'25:00'),/INVALID_REPORT_TIME/);
- assert.equal(policy.normalizeConfig({departments:[]}).reportTime,'16:45');
+ assert.equal(policy.normalizeConfig({departments:[]}).reportTime,'13:40');
 });
 test('configuration fails closed for unreviewed routes, bad teams, duplicate keys and cross-scope defaults',()=>{
  const config=policy.normalizeConfig({departments:[department]});assert.equal(config.enabled,false);assert.equal(config.testMode,true);assert.equal(config.departments[0].dailyReport,true);

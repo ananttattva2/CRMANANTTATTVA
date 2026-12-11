@@ -24,7 +24,7 @@ The Flow receives a Teams message attachment envelope containing an Adaptive Car
 
 ## Schedule and delivery semantics
 
-The existing scheduler remains in use. Default report time is 16:45 Asia/Kolkata, covering the previous IST calendar day. No Cron or additional scheduler is created. Events use the existing background tick; this is polling latency, not instantaneous push.
+The existing scheduler remains in use. Default report time is 13:40 Asia/Kolkata, covering the previous IST calendar day. No Cron or additional scheduler is created. Events use the existing background tick; this is polling latency, not instantaneous push.
 
 An atomic durable claim and unique dedupe key prevent concurrent duplicate posts. Before delivery the sender reloads configuration, eligible Sales membership and the original permission source. A changed cohort, revoked route, TEST/LIVE change or legacy scope cancels the pending job. Webhook rotation invalidates old endpoint bindings. No automatic reissue occurs just because membership changed.
 

@@ -11,7 +11,7 @@ const department = new Schema({
 const config = new Schema({
   _id: { type: String, default: 'default' }, enabled: { type: Boolean, default: false },
   approvals: { type: Boolean, default: false }, testMode: { type: Boolean, default: true },
-  reportTime: { type: String, default: '16:45' }, departments: { type: [department], default: [] },
+  reportTime: { type: String, default: '13:40' }, departments: { type: [department], default: [] },
   updatedBy: { type: Schema.Types.ObjectId, ref: 'User' }
 }, { timestamps: true });
 const identity = new Schema({
