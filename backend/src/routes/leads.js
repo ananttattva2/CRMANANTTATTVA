@@ -8,6 +8,7 @@ const quotationCtrl = require('../controllers/quotationController');
 const temporaryAssignmentCtrl = require('../controllers/temporaryLeadAssignmentController');
 const temporaryLeadCtrl = require('../controllers/temporaryLeadController');
 
+const { requireSummaryDashboardView } = require('../utils/summaryDashboardAccess');
 const revenueCtrl = require('../controllers/leadRevenueController');
 const { refreshNoOwnerLeads } = require('../services/leadOwnershipAndEmailWorkflow');
 
@@ -32,8 +33,8 @@ function refreshNoOwnerPool(req, _res, next) {
   }
   return next();
 }
-router.get('/summary-dashboard', requireAuth, revenueCtrl.pipeline);
-router.get('/summary-dashboard/:kind/:id/services', requireAuth, revenueCtrl.services);
+router.get('/summary-dashboard', requireAuth, requireSummaryDashboardView('sales'), revenueCtrl.pipeline);
+router.get('/summary-dashboard/:kind/:id/services', requireAuth, requireSummaryDashboardView('sales'), revenueCtrl.services);
 router.get('/pipeline-revenue', requireAuth, cacheRead, revenueCtrl.pipeline);
 router.get('/pipeline-revenue/:kind/:id/services', requireAuth, revenueCtrl.services);
 router.get('/revenue/:kind/:id', requireAuth, revenueCtrl.get);

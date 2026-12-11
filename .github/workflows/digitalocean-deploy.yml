@@ -47,6 +47,9 @@ jobs:
       - name: Install quotation PDF browser
         run: node backend/node_modules/puppeteer/lib/cjs/puppeteer/node/cli.js browsers install chrome
 
+      - name: Verify primary-role Summary Dashboard access
+        run: node --test backend/test/summaryDashboardAccess.test.js backend/test/summaryDashboardPrimaryHttp.test.js backend/test/summaryDashboardPrimaryBrowser.test.js backend/test/defaultLanding.test.js
+
       - name: Verify Teams department scope and no-send UI
         run: node --test backend/test/microsoftTeamsSalesCard.test.js backend/test/salesDepartmentPolicy.test.js backend/test/microsoftTeamsAutomation.test.js backend/test/microsoftTeamsWebhook.test.js backend/test/microsoftTeamsApprovals.test.js backend/test/microsoftTeamsHttp.test.js backend/test/microsoftTeamsBrowser.test.js
 

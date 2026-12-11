@@ -5,12 +5,13 @@ import AnnouncementGate from './AnnouncementGate'
 import api, { clearStoredSession, hasStoredAuthToken, storeSessionUser } from '../services/api'
 import { API_ENDPOINTS } from '../services/apiEndpoints'
 import { hasAnyRole } from '../constants/dashboard'
+import { summaryDashboardViews, summaryDashboardLanding } from '../utils/summaryDashboardAccess.mjs'
 import { defaultLandingPath } from '../utils/defaultLanding.mjs'
 
-export default function ProtectedRoute({ children, allowedRoles }) {
-  const roleAllowed = (user) => !allowedRoles?.length || hasAnyRole(user, allowedRoles)
+export default function ProtectedRoute({ children, allowedRoles, dashboardView }) {
+  const roleAllowed = (user) => (!allowedRoles?.length || hasAnyRole(user, allowedRoles)) && (!dashboardView || summaryDashboardViews(user).includes(dashboardView))
   const [state, setState] = useState(() => {
-    if (!hasStoredAuthToken()) return { loading: true, allowed: false }
+    if (dashboardView || !hasStoredAuthToken()) return { loading: true, allowed: false }
     try {
       const storedUser = JSON.parse(localStorage.getItem('user') || 'null')
       return storedUser ? { loading: false, allowed: roleAllowed(storedUser), authenticated: true, user: storedUser } : { loading: true, allowed: false }
@@ -40,6 +41,7 @@ export default function ProtectedRoute({ children, allowedRoles }) {
           setState({ loading: false, allowed: false })
           return
         }
+        if (dashboardView) { setState({ loading: false, allowed: false, unavailable: true }); return }
         // Preserve a valid cached session during temporary 429/5xx outages.
         // The API interceptor will still clear genuinely invalid tokens.
         try {
@@ -49,12 +51,13 @@ export default function ProtectedRoute({ children, allowedRoles }) {
           setState({ loading: false, allowed: false })
         }
       })
-  }, [])
+  }, [dashboardView])
 
   if (state.loading) {
     return <BrandLoader message="Checking secure access" />
   }
 
-  if (state.allowed) return <AnnouncementGate>{children}</AnnouncementGate>
-  return <Navigate to={state.authenticated ? defaultLandingPath(state.user) : '/login'} replace />
+  if (state.unavailable) return <div role="alert" className="p-6">Unable to verify dashboard access. <button onClick={() => window.location.reload()}>Retry</button></div>
+  if (state.allowed && roleAllowed(state.user)) return <AnnouncementGate>{children}</AnnouncementGate>
+  return <Navigate to={state.authenticated ? (dashboardView ? summaryDashboardLanding(state.user) : defaultLandingPath(state.user)) : '/login'} replace />
 }

@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { BarChart3, BriefcaseBusiness, ChevronDown, ChevronsLeft, ClipboardList, FileText, Gauge, LifeBuoy, MessagesSquare, ShieldCheck, UserRound, Users, X } from 'lucide-react'
 import { adminRoles, hasAnyRole, navSections } from '../../constants/dashboard'
 import api from '../../services/api'
+import { summaryDashboardViews, summaryDashboardLanding } from '../../utils/summaryDashboardAccess.mjs'
 import './Sidebar.css'
 
 const sectionId = label => `nav-section-${label.replace(/[^a-z0-9]/gi, '-')}`
@@ -82,6 +83,7 @@ export default function Sidebar({ currentUser, collapsed, onToggleCollapsed, onC
     return path.includes('?') ? path === currentPath : path === location.pathname && !location.search
   }
   function canShowItem(item) {
+    if (item.label === 'Summary Dashboard' && !summaryDashboardViews(sidebarUser).length) return false;
     if (Array.isArray(item.roles) && !hasAnyRole(sidebarUser, item.roles)) return false
     if (item.label === 'User Management' && !canChooseDashboard) return false
     if (item.label === 'Dashboard') return true
@@ -90,7 +92,7 @@ export default function Sidebar({ currentUser, collapsed, onToggleCollapsed, onC
   function containsRoute(item) { return (item.label === 'Dashboard' && pathMatches('/overall-dashboard')) || pathMatches(item.path) || item.children?.some(containsRoute) }
   function visit(item) {
     if (item.dashboardMode) onDashboardModeChange?.(item.dashboardMode)
-    navigate(item.path)
+    navigate(item.path === '/summary-dashboard' ? summaryDashboardLanding(sidebarUser) : item.path)
     setFlyout(null)
     onClose?.()
   }

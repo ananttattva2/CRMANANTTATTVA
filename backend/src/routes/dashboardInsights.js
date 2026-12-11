@@ -4,6 +4,7 @@ const controller = require('../controllers/dashboardInsightsController');
 const { requireAuth, requireRoles } = require('../middleware/auth');
 const { ADMIN_ROLES } = require('../constants/roles');
 
+const { requireSummaryDashboardView } = require('../utils/summaryDashboardAccess');
 const router = express.Router();
 router.post('/legal/send', requireAuth, requireRoles(ADMIN_ROLES), async (req, res) => {
   try {
@@ -35,7 +36,7 @@ router.get('/user-performance', requireAuth, async (req, res, next) => {
     return next(error);
   }
 });
-router.get('/annual-return-operations', requireAuth, requireRoles(ADMIN_ROLES), (req, res, next) => {
+router.get('/annual-return-operations', requireAuth, requireSummaryDashboardView('operations'), (req, res, next) => {
   if (req.query.export === 'true') return next();
   return cacheRead(req, res, next);
 }, controller.annualReturnOperations);
