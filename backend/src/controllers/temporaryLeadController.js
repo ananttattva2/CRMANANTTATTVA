@@ -145,7 +145,7 @@ exports.list = async (req, res) => {
   const ownerScope = combineFilters(accessFilter, allocationOwner === 'unassigned' ? { createdBy: null } : mongoose.Types.ObjectId.isValid(allocationOwner) ? { createdBy: allocationOwner } : {});
   if (req.query.view === 'review' && req.query.snapshot === 'true') {
     const rows = await TemporaryLead.find(scopedFilter)
-      .select('tempLeadCode clientName status isActive createdAt createdBy secondaryCreatedBy createdByName createdByEmail followUpRemarks')
+      .select('tempLeadCode clientName status isActive createdAt createdBy createdByName createdByEmail followUpRemarks')
       .populate('createdBy', 'name email')
       .sort({ createdAt: -1 })
       .maxTimeMS(15000)
