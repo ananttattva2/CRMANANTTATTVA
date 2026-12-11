@@ -75,7 +75,7 @@ async function scan(now = new Date()) {
     } catch { failures.push('approvals'); }
   }
   if (config.departments.some(row => row.key === 'sales' && row.enabled && row.reportTransport === 'webhook')) {
-    try { await require('./webhook').deliver(config); // Use a fresh cutoff: this scan may have just enqueued the report. } catch { failures.push('sales-webhook'); }
+    try { await require('./webhook').deliver(config); } catch { failures.push('sales-webhook'); }
   }
   await Delivery.updateMany({ state: 'claimed', kind: { $ne: 'approval' }, claimedAt: { $lt: new Date(+now - 1800000) } }, { $set: { state: 'unknown', outcomeCode: 'WORKER_ACK_MISSING_NO_AUTO_RESEND' } });
   await Delivery.updateMany({ state: { $in: ['pending', 'claimed'] }, kind: 'approval', expiresAt: { $lte: now } }, { $set: { state: 'expired', outcomeCode: 'APPROVAL_CARD_EXPIRED' } });
