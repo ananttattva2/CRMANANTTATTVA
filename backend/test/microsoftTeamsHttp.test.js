@@ -17,9 +17,9 @@ test('real HTTP worker claim/ack uses verified app role and private current dest
  t.mock.method(global,'fetch',async url=>{assert.equal(url,`https://login.microsoftonline.com/${tenant}/discovery/v2.0/keys`);return new Response(JSON.stringify({keys:[jwk]}),{status:200})});
  const token=jwt.sign({tid:tenant,azp:client,ver:'2.0',roles:['CRM.Teams.Worker']},keys.privateKey,{algorithm:'RS256',keyid:jwk.kid,issuer:`https://login.microsoftonline.com/${tenant}/v2.0`,audience,expiresIn:'1h'});
  const scope={consolidated:false,crmTeamIds:['507f1f77bcf86cd799439010']};
- const department={key:'sales',name:'Sales',...scope,teamsTeamId:tenant,channelId:'19:sales@thread.tacv2',enabled:true,audienceReviewed:true,events:true};
+ const department={key:'operations',name:'Operations',...scope,teamsTeamId:tenant,channelId:'19:sales@thread.tacv2',enabled:true,audienceReviewed:true,events:true};
  t.mock.method(models.Config,'findById',()=>query({enabled:true,testMode:true,departments:[department]}));
- const job={_id:'507f1f77bcf86cd799439011',kind:'event',state:'pending',department:'sales',scope,test:true,attempts:0,target:{type:'channel',teamId:tenant,channelId:department.channelId},payload:{type:'AdaptiveCard',body:[]}};
+ const job={_id:'507f1f77bcf86cd799439011',kind:'event',state:'pending',department:'operations',scope,test:true,attempts:0,target:{type:'channel',teamId:tenant,channelId:department.channelId},payload:{type:'AdaptiveCard',body:[]}};
  t.mock.method(models.WorkerRun,'create',async()=>({}));
  t.mock.method(models.Delivery,'findOneAndUpdate',(filter,update)=>{Object.assign(job,update.$set);if(update.$inc)job.attempts++;return query({...job})});
  t.mock.method(models.Delivery,'findOne',()=>query({...job}));

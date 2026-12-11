@@ -3,12 +3,10 @@ const Team = require('../../models/Team');
 const User = require('../../models/User');
 const { buildUserProductivityReport, reportDateRange } = require('../userProductivityReport');
 async function members(department) {
+  if (department.key === 'sales' || department.membershipPolicy === 'sales-department-v2') return (await require('../departmentResolver').salesRoster()).included;
   if (department.consolidated) return User.find({ isActive: { $ne: false } }).select('name email crmUserId role roles team teamId managerId lastLogin').lean();
+  if (department.membershipPolicy === 'sales-members-only') return []; // Retired Sales scope never grants employee access.
   const teams = await Team.find({ _id: { $in: department.crmTeamIds } }).select('members manager operationHead').lean();
-  if (department.membershipPolicy === 'sales-members-only') {
-    const ids = [...new Set(teams.flatMap(team => team.members || []).map(id))];
-    return User.find({ isActive: { $ne: false }, _id: { $in: ids }, teamId: { $in: department.crmTeamIds } }).select('name email crmUserId role roles team teamId managerId lastLogin').lean();
-  }
   const ids = [...new Set(teams.flatMap(team => [...team.members, team.manager, team.operationHead]).filter(Boolean).map(id))];
   return User.find({ isActive: { $ne: false }, $or: [{ _id: { $in: ids } }, { teamId: { $in: department.crmTeamIds } }] }).select('name email crmUserId role roles team teamId managerId lastLogin').lean();
 }
@@ -17,7 +15,7 @@ async function canReadDepartment(user, department) {
   return !department.consolidated && (await members(department)).some(member => id(member) === id(user));
 }
 async function departmentSnapshot(department, label) {
-  const users = await members(department.key === 'sales' && department.reportTransport === 'webhook' ? { ...department, membershipPolicy: 'sales-members-only' } : department), ids = users.map(user => user._id), period = reportDateRange(label, label);
+  const users = await members(department), ids = users.map(user => user._id), period = reportDateRange(label, label);
   const createdAt = { $gte: period.start, $lte: period.end }, owner = { createdBy: { $in: ids } };
   // Queries fail the snapshot as a whole. Never turn a database error into zero.
   const [sessions, activities, leads, temporaryLeads, clients, tickets, quotations, invoices] = await Promise.all([

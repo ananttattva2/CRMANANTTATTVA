@@ -47,6 +47,9 @@ jobs:
       - name: Install quotation PDF browser
         run: node backend/node_modules/puppeteer/lib/cjs/puppeteer/node/cli.js browsers install chrome
 
+      - name: Verify Teams department scope and no-send UI
+        run: node --test backend/test/salesDepartmentPolicy.test.js backend/test/microsoftTeamsAutomation.test.js backend/test/microsoftTeamsWebhook.test.js backend/test/microsoftTeamsApprovals.test.js backend/test/microsoftTeamsHttp.test.js backend/test/microsoftTeamsBrowser.test.js
+
       - name: Test shared client visibility and Finance assignment rules
         run: node --test backend/test/portalPoAndQuotationRouting.test.js backend/test/clientMasterHydration.test.js backend/test/clientMasterServiceFormHydration.test.js backend/test/clientMasterResolver.test.js backend/test/clientComplianceReview.test.js backend/test/deploymentCheckoutCollision.test.js backend/test/clientDirectoryEligibility.test.js backend/test/clientDirectorySearch.test.js backend/test/financeApprovedClients.test.js backend/test/missingCtoReminders.test.js backend/test/pendingApprovalClosedPoClients.test.js
 

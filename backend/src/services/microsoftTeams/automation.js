@@ -5,17 +5,18 @@ const { enqueue } = require('./queue');
 const { reportCard, card } = require('./cards');
 const { requestApproval, reconcileApplied } = require('./approvals');
 let running;
-const EVENT_TAGS = ['Payment', 'Quotation', 'Quotation Approval', 'Support Ticket', 'Proforma Invoice', 'Client Approval'];
-function departmentScope(department) { return { consolidated: department.consolidated, crmTeamIds: [...department.crmTeamIds] }; }
-function mayBroadcast(notification, audience) {
+const LEGACY_EVENT_TAGS = ['Payment', 'Quotation', 'Quotation Approval', 'Support Ticket', 'Proforma Invoice', 'Client Approval'];
+const EVENT_TAGS = ['Payment', 'Quotation', 'Quotation Approval', 'Support Ticket', 'Proforma Invoice', 'Client Approval', 'Lead', 'Lead Assignment', 'Lead Approval', 'Lead FY Update', 'Lead Service Update', 'Temporary Assignment', 'Lead Reminder', 'Follow-up', 'Follow Up', 'Overdue Follow-up', 'PO Approval', 'Finance Approval', 'Department Handoff', 'Approval Reminder', 'Follow-Up', 'Red Flag', 'Permanent Red Flag'];
+function departmentScope(department) { return { consolidated: department.consolidated, crmTeamIds: [...(department.crmTeamIds || [])], ...(department.key === 'sales' ? { membershipPolicy: 'sales-department-v2', departmentLabel: require('../departmentResolver').normalize(require('../departmentResolver').salesLabel()) } : {}) }; }
+function mayBroadcast(notification, audience, respectHidden = false) {
   const { userHasAnyRole } = require('../../utils/userRoles');
-  return audience.length > 0 && audience.every(user => (notification.audience || []).some(value => id(value) === id(user)) ||
-    userHasAnyRole(user, notification.visibleToRoles || []));
+  return audience.length > 0 && audience.every(user => (!respectHidden || !(notification.hiddenBy || []).some(value => id(value) === id(user))) && ((notification.audience || []).some(value => id(value) === id(user)) ||
+    userHasAnyRole(user, notification.visibleToRoles || [])));
 }
 async function daily(department, date, test) {
-  const strictSales = department.key === 'sales' && department.reportTransport === 'webhook';
-  const reportScope = { ...departmentScope(department), ...(strictSales ? { membershipPolicy: 'sales-members-only' } : {}) };
-  const key = `${test ? 'test' : 'live'}:${department.key}:${date}${strictSales ? ':sales-members-only' : ''}`;
+  const strictSales = department.key === 'sales';
+  const reportScope = { ...departmentScope(department), ...(strictSales ? { membershipPolicy: 'sales-department-v2', cohort: (await require('../departmentResolver').salesRoster()).fingerprint } : {}) };
+  const key = `${test ? 'test' : 'live'}:${department.key}:${date}${strictSales ? ':sales-department-v2' : ''}`;
   let report = await Report.findOne({ key }).lean();
   if (!report) {
     const snapshot = await departmentSnapshot(department, date);
@@ -29,13 +30,14 @@ async function events(department, test) {
   const start = department.eventsFrom || new Date();
   const cursor = await Cursor.findOneAndUpdate({ _id: `${department.key}:${+new Date(start)}` }, { $setOnInsert: { afterTime: start } }, { upsert: true, new: true }).lean();
   const audience = (await members(department)).filter(user => !department.consolidated || admin(user));
-  const rows = await require('../../models/Notification').find({ tag: { $in: EVENT_TAGS }, status: 'Active',
+  const rows = await require('../../models/Notification').find({ tag: { $in: department.key === 'sales' ? EVENT_TAGS : LEGACY_EVENT_TAGS }, status: 'Active',
     ...(cursor.afterId ? { $or: [{ createdAt: { $gt: cursor.afterTime } }, { createdAt: cursor.afterTime, _id: { $gt: cursor.afterId } }] } : { createdAt: { $gte: cursor.afterTime } })
-  }).select('tag kind audience visibleToRoles createdAt').sort({ createdAt: 1, _id: 1 }).limit(100).lean();
+  }).select('tag kind audience visibleToRoles createdBy hiddenBy createdAt').sort({ createdAt: 1, _id: 1 }).limit(100).lean();
   for (const notification of rows) {
-    if (!mayBroadcast(notification, audience)) continue;
-    await enqueue({ dedupeKey: `event:${test ? 'test' : 'live'}:${department.key}:${notification._id}`, kind: 'event', department: department.key, scope: departmentScope(department),
-      reference: id(notification), test, target: { type: 'channel', teamId: department.teamsTeamId, channelId: department.channelId },
+    if (!mayBroadcast(notification, audience, department.key === 'sales')) continue;
+    if (department.key === 'sales' && !require('./salesDelivery').involvesSales(notification, audience)) continue;
+    await enqueue({ dedupeKey: `event:${test ? 'test' : 'live'}:${department.key}:${notification._id}`, kind: 'event', department: department.key, scope: { ...departmentScope(department), ...(department.key === 'sales' ? { cohort: (await require('../departmentResolver').salesRoster()).fingerprint } : {}) },
+      reference: id(notification), test, target: department.key === 'sales' ? require('./webhook').reportTarget(department) : { type: 'channel', teamId: department.teamsTeamId, channelId: department.channelId },
       payload: card(`${notification.tag} update`, [['Department', department.name], ['Details', 'Open CRM Notifications with your own account.']], `${baseUrl()}/notifications`, [], test) });
   }
   if (rows.length) await Cursor.updateOne({ _id: cursor._id, afterTime: cursor.afterTime, ...(cursor.afterId ? { afterId: cursor.afterId } : { afterId: null }) },
@@ -55,7 +57,10 @@ async function scan(now = new Date()) {
     try {
       const day = dueDate(now, config.reportTime);
       if (day && department.dailyReport) await daily(department, previousDay(day), config.testMode);
-      if (department.events) await events(department, config.testMode);
+      if (department.events) {
+        await events(department, config.testMode);
+        if (department.key === 'sales') await require('./salesLeadEvents').scanNewLeads(department, config.testMode);
+      }
     } catch { failures.push(department.key); }
   }
   if (config.approvals) {

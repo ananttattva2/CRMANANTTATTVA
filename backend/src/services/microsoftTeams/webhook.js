@@ -21,10 +21,11 @@ function settings(env = process.env) {
 }
 function status(env = process.env) {
   let configured = false; try { settings(env); configured = true; } catch {}
-  return { salesConfigured: configured, salesTeamIdConfigured: /^[a-f0-9]{24}$/i.test(env.TEAMS_SALES_CRM_TEAM_ID || ''), deliveryEnabled: env.TEAMS_WEBHOOK_DELIVERY_ENABLED === 'true' };
+  return { salesConfigured: configured, salesTeamIdConfigured: /^[a-f0-9]{24}$/i.test(env.TEAMS_SALES_CRM_TEAM_ID || ''), selectedDepartment: require('../departmentResolver').salesLabel(env), deliveryEnabled: env.TEAMS_WEBHOOK_DELIVERY_ENABLED === 'true' };
 }
 function validateDepartment(department, env = process.env) {
-  if (!/^[a-f0-9]{24}$/i.test(env.TEAMS_SALES_CRM_TEAM_ID || '') || department.crmTeamIds?.length !== 1 || id(department.crmTeamIds[0]).toLowerCase() !== env.TEAMS_SALES_CRM_TEAM_ID.toLowerCase()) throw fail('SALES_TEAM_MAPPING_NOT_VERIFIED');
+  if (department?.key !== 'sales' || department.consolidated) throw fail('SALES_TEAM_MAPPING_NOT_VERIFIED');
+  require('../departmentResolver').salesLabel(env);
 }
 function reportTarget(department, env = process.env) {
   if (department.reportTransport !== 'webhook') return { type: 'channel', teamId: department.teamsTeamId, channelId: department.channelId };
@@ -43,10 +44,10 @@ function payload(card) {
 function routeMatches(job, config, binding, env = process.env) {
   const department = config.departments.find(row => row.key === 'sales');
   try { validateDepartment(department, env); } catch { return false; }
-  return job.scope?.membershipPolicy === 'sales-members-only' && job.kind === 'report' && job.department === 'sales' && job.target?.type === 'webhook' && job.target.department === 'sales' &&
-    job.target.binding === binding && department?.reportTransport === 'webhook' && department.enabled && department.audienceReviewed && department.dailyReport &&
-    job.test === config.testMode && department.crmTeamIds?.length > 0 && job.scope && !job.scope.consolidated && !department.consolidated &&
-    JSON.stringify((job.scope.crmTeamIds || []).map(id).sort()) === JSON.stringify((department.crmTeamIds || []).map(id).sort());
+  return job.scope?.membershipPolicy === 'sales-department-v2' && ['report', 'event'].includes(job.kind) && job.department === 'sales' && job.target?.type === 'webhook' && job.target.department === 'sales' &&
+    job.target.binding === binding && department?.reportTransport === 'webhook' && department.enabled && department.audienceReviewed &&
+    (job.kind === 'report' ? department.dailyReport : department.events) && job.test === config.testMode && !department.consolidated && !job.scope.consolidated &&
+    job.scope.departmentLabel === require('../departmentResolver').normalize(require('../departmentResolver').salesLabel(env));
 }
 async function deliver(config, options = {}) {
   const env = options.env || process.env;
@@ -56,7 +57,7 @@ async function deliver(config, options = {}) {
   await require('./storage').assertReady();
   const { Delivery, Config } = require('../../models/TeamsIntegration');
   const now = options.now || new Date(), claimId = crypto.randomUUID();
-  const job = await Delivery.findOneAndUpdate({ state: 'pending', kind: 'report', department: 'sales', 'target.type': 'webhook',
+  const job = await Delivery.findOneAndUpdate({ state: 'pending', kind: { $in: ['report', 'event'] }, department: 'sales', 'target.type': 'webhook',
     attempts: { $lt: 3 }, retryAt: { $lte: now } },
   { $set: { state: 'claimed', claimId, claimedAt: now, outcomeCode: 'WEBHOOK_ATTEMPT_STARTED' }, $inc: { attempts: 1 } },
   { new: true, sort: { createdAt: 1 } }).lean();
@@ -65,7 +66,7 @@ async function deliver(config, options = {}) {
   let body;
   try {
     const current = await Config.findById('default').lean();
-    if (!current?.enabled || !routeMatches(job, current, binding, env) || settings(env).binding !== binding) {
+    if (!current?.enabled || !routeMatches(job, current, binding, env) || settings(env).binding !== binding || !await require('./salesDelivery').revalidate(job, env)) {
       await Delivery.updateOne(filter, { $set: { state: 'cancelled', outcomeCode: 'WEBHOOK_ROUTE_REVOKED' } });
       return { state: 'cancelled' };
     }

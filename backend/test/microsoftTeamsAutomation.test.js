@@ -23,7 +23,7 @@ test('16:45 IST scheduling, previous-day period, midnight/year boundaries and Su
 });
 test('configuration fails closed for unreviewed routes, bad teams, duplicate keys and cross-scope defaults',()=>{
  const config=policy.normalizeConfig({departments:[department]});assert.equal(config.enabled,false);assert.equal(config.testMode,true);assert.equal(config.departments[0].dailyReport,true);
- for(const patch of [{audienceReviewed:false},{teamsTeamId:'https://evil.test'},{crmTeamIds:[]},{channelId:'arbitrary'},{key:'../sales'}])assert.throws(()=>policy.normalizeConfig({departments:[{...department,...patch}]}));
+ for(const patch of [{audienceReviewed:false},{teamsTeamId:'https://evil.test'},{channelId:'arbitrary'},{key:'../sales'}])assert.throws(()=>policy.normalizeConfig({departments:[{...department,...patch}]}));
  assert.throws(()=>policy.normalizeConfig({departments:[department,department]}));
 });
 test('server OFF gate never queries Mongo or creates jobs',async t=>{
@@ -87,10 +87,10 @@ test('PDF and XLSX report exports contain actual supplied metrics and no payment
 });
 test('department access does not widen to another CRM team or Management for ordinary staff',async t=>{
  const Team=require('../src/models/Team'),User=require('../src/models/User');
- t.mock.method(Team,'find',()=>query([{members:['one'],manager:'manager'}]));t.mock.method(User,'find',()=>query([{_id:'one',role:'sales'}]));
+ t.mock.method(Team,'find',()=>query([{name:'Sales',members:['one'],manager:'manager'}]));t.mock.method(User,'find',()=>query([{_id:'one',role:'sales',isActive:true,team:'Sales'}]));
  const {canReadDepartment}=require('../src/services/microsoftTeams/reports');
- assert.equal(await canReadDepartment({_id:'other',role:'sales'},department),false);assert.equal(await canReadDepartment({_id:'one',role:'sales'},department),true);
- assert.equal(await canReadDepartment({_id:'one',role:'sales'},{consolidated:true}),false);assert.equal(await canReadDepartment({_id:'admin',role:'admin'},{consolidated:true}),true);
+ assert.equal(await canReadDepartment({_id:'other',role:'sales'},department),false);assert.equal(await canReadDepartment({_id:'one',role:'sales',isActive:true,team:'Sales'},department),true);
+ assert.equal(await canReadDepartment({_id:'one',role:'sales',isActive:true,team:'Sales'},{consolidated:true}),false);assert.equal(await canReadDepartment({_id:'admin',role:'admin'},{consolidated:true}),true);
 });
 test('worker routes require dedicated Entra auth; identity mapping requires Super Admin; documents require staff login',()=>{
  const fs=require('node:fs'),source=fs.readFileSync(require('node:path').resolve(__dirname,'../src/routes/microsoftTeams.js'),'utf8');
@@ -102,7 +102,7 @@ module.exports={query,env,TENANT,CLIENT,AUDIENCE};
 
 test('actual department report reads strict scoped sources and does not fabricate metrics on database failure',async t=>{
  const User=require('../src/models/User'),Team=require('../src/models/Team');const uid='507f1f77bcf86cd799439011';
- t.mock.method(Team,'find',()=>query([{members:[uid]}]));t.mock.method(User,'find',()=>query([{_id:uid,name:'Fixture Sales',email:'sales@example.test',role:'sales'}]));
+ t.mock.method(Team,'find',()=>query([{name:'Sales',members:[uid]}]));t.mock.method(User,'find',()=>query([{_id:uid,name:'Fixture Sales',email:'sales@example.test',role:'sales',isActive:true,team:'Sales'}]));
  for(const[name,rows]of [
  ['UserSession',[]],['AuditLog',[]],['Lead',[{_id:'lead',createdBy:uid,status:'Closed'}]],['TemporaryLead',[{createdBy:uid}]],['Client',[]],
  ['SupportTicket',[{assignedTo:uid,createdBy:uid,status:'Open'}]],['Quotation',[{status:'approved',grandTotal:100}]],['ProformaInvoice',[{status:'issued',grandTotal:123}]]
@@ -121,8 +121,8 @@ test('acknowledgement without claim binding or provider message ID cannot advanc
 
 test('durable document notification recovery does not copy the file again after queue startup failure',async t=>{
  t.mock.method(require('../src/services/microsoftTeams/storage'),'assertReady',async()=>{});
- const doc={_id:'507f1f77bcf86cd799439022',name:'fixture.pdf',department:'sales',shareRequested:true,shareState:'pending',scope:{crmTeamIds:department.crmTeamIds,consolidated:false},target:{type:'channel',teamId:department.teamsTeamId,channelId:department.channelId},test:true};
- const config={enabled:true,testMode:true,departments:[{...department,documents:true}]};env(t,{TEAMS_INTEGRATION_ENABLED:'true'});
+ const doc={_id:'507f1f77bcf86cd799439022',name:'fixture.pdf',department:'operations',shareRequested:true,shareState:'pending',scope:{crmTeamIds:department.crmTeamIds,consolidated:false},target:{type:'channel',teamId:department.teamsTeamId,channelId:department.channelId},test:true};
+ const config={enabled:true,testMode:true,departments:[{...department,key:'operations',documents:true}]};env(t,{TEAMS_INTEGRATION_ENABLED:'true'});
  let updates=0;t.mock.method(models.Document,'updateOne',async()=>{updates++;return{modifiedCount:1}});
  t.mock.method(models.Delivery,'create',async()=>{throw Error('queue temporarily unavailable')});
  await assert.rejects(docs.queueDocument(doc,config));assert.equal(doc.shareState,'pending');assert.equal(updates,0);

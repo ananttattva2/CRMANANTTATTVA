@@ -6,16 +6,17 @@ const policy = require('../src/services/microsoftTeams/policy');
 const URL = 'https://fixture.c7.environment.api.powerplatform.com/powerautomate/automations/direct/cu/17/workflows/11111111111111111111111111111111/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=' + 'x'.repeat(43);
 const env = { TEAMS_INTEGRATION_ENABLED: 'true', TEAMS_WEBHOOK_DELIVERY_ENABLED: 'true', TEAMS_SALES_WEBHOOK_URL: URL, TEAMS_SALES_CRM_TEAM_ID: '507f1f77bcf86cd799439011' };
 const query = value => ({ select() { return this; }, lean: async () => value });
-const scope = { membershipPolicy: 'sales-members-only', consolidated: false, crmTeamIds: ['507f1f77bcf86cd799439011'] };
+const scope = { membershipPolicy: 'sales-department-v2', departmentLabel: 'sales', cohort: 'fixture-cohort', consolidated: false, crmTeamIds: ['507f1f77bcf86cd799439011'] };
 const department = { key: 'sales', name: 'Sales', ...scope, reportTransport: 'webhook', enabled: true, dailyReport: true, audienceReviewed: true };
 const config = { enabled: true, testMode: true, departments: [department] };
 function fixture(t, custom = {}) {
+  t.mock.method(require('../src/services/microsoftTeams/salesDelivery'), 'revalidate', async () => true);
   t.mock.method(require('../src/services/microsoftTeams/storage'), 'assertReady', async () => {});
   const job = { _id: '507f1f77bcf86cd799439012', kind: 'report', department: 'sales', scope, test: true, state: 'pending', attempts: 0,
     target: webhook.reportTarget(department, env), payload: { type: 'AdaptiveCard', version: '1.4', body: [{ type: 'TextBlock', text: '[TEST] Synthetic report' }] }, ...custom };
   t.mock.method(models.Config, 'findById', () => query(config));
   t.mock.method(models.Delivery, 'findOneAndUpdate', (filter, update) => {
-    assert.equal(filter['target.type'], 'webhook'); assert.equal(filter.kind, 'report'); assert.equal(filter.department, 'sales');
+    assert.equal(filter['target.type'], 'webhook'); assert.deepEqual(filter.kind, { $in: ['report', 'event'] }); assert.equal(filter.department, 'sales');
     if (job.state !== 'pending') return query(null);
     Object.assign(job, update.$set); job.attempts++; return query({ ...job });
   });
@@ -28,7 +29,7 @@ test('signed endpoints allow only the approved Microsoft host/path/query; errors
   for (const value of [undefined, 'http://127.0.0.1', URL.replace('fixture.c7.environment.api.powerplatform.com', 'evil.test'), URL.replace('https:', 'http:'), URL+'#fragment', URL+'&sig=duplicate', URL+'&extra=bad', URL.replace('/manual/paths/invoke', '/other'), URL.replace('https://', 'https://user:password@'), URL.replace('sig=', 'sig=bad!')]) {
     assert.throws(() => webhook.settings({ TEAMS_SALES_WEBHOOK_URL: value }), error => error.code === 'SALES_WEBHOOK_NOT_CONFIGURED' && !error.message.includes('sig='));
   }
-  assert.deepEqual(webhook.status({}), { salesConfigured: false, salesTeamIdConfigured: false, deliveryEnabled: false });
+  assert.deepEqual(webhook.status({}), { salesConfigured: false, salesTeamIdConfigured: false, selectedDepartment: 'Sales', deliveryEnabled: false });
   assert.ok(!JSON.stringify(webhook.status(env)).includes('sig'));
   assert.ok(!JSON.stringify(webhook.reportTarget(department, env)).includes(URL));
 });
@@ -36,7 +37,7 @@ test('Sales webhook configuration preserves explicit CRM audience and does not a
   const previous = process.env.TEAMS_SALES_WEBHOOK_URL, oldTeam = process.env.TEAMS_SALES_CRM_TEAM_ID; process.env.TEAMS_SALES_WEBHOOK_URL = URL; process.env.TEAMS_SALES_CRM_TEAM_ID = env.TEAMS_SALES_CRM_TEAM_ID;
   t.after(() => { previous === undefined ? delete process.env.TEAMS_SALES_WEBHOOK_URL : process.env.TEAMS_SALES_WEBHOOK_URL = previous; oldTeam === undefined ? delete process.env.TEAMS_SALES_CRM_TEAM_ID : process.env.TEAMS_SALES_CRM_TEAM_ID = oldTeam; });
   assert.equal(policy.normalizeConfig({ departments: [department] }).departments[0].reportTransport, 'webhook');
-  for (const change of [{ key: 'it' }, { consolidated: true }, { crmTeamIds: [] }, { audienceReviewed: false }, { events: true }]) assert.throws(() => policy.normalizeConfig({ departments: [{ ...department, ...change }] }));
+  for (const change of [{ key: 'it' }, { consolidated: true }, { audienceReviewed: false }]) assert.throws(() => policy.normalizeConfig({ departments: [{ ...department, ...change }] }));
   assert.deepEqual(webhook.reportTarget({ ...department, reportTransport: 'flow', teamsTeamId: 'a', channelId: 'b' }), { type: 'channel', teamId: 'a', channelId: 'b' });
 });
 test('webhook payload uses the Teams attachment envelope and rejects interactive approvals or oversize cards', () => {
@@ -112,6 +113,7 @@ test('existing authenticated Flow cannot claim webhook reports', async t => {
   assert.equal(await require('../src/services/microsoftTeams/queue').claim('notification', 'fixture-run-001'), null);
 });
 test('actual daily report queue uses the protected target without leaking the signed URL', async t => {
+  t.mock.method(require('../src/services/departmentResolver'), 'salesRoster', async () => ({ fingerprint: 'fixture-cohort', included: [] }));
   const prior = process.env.TEAMS_SALES_WEBHOOK_URL, oldTeam = process.env.TEAMS_SALES_CRM_TEAM_ID; process.env.TEAMS_SALES_WEBHOOK_URL = URL; process.env.TEAMS_SALES_CRM_TEAM_ID = env.TEAMS_SALES_CRM_TEAM_ID;
   t.after(() => { prior === undefined ? delete process.env.TEAMS_SALES_WEBHOOK_URL : process.env.TEAMS_SALES_WEBHOOK_URL = prior; oldTeam === undefined ? delete process.env.TEAMS_SALES_CRM_TEAM_ID : process.env.TEAMS_SALES_CRM_TEAM_ID = oldTeam; });
   t.mock.method(require('../src/services/microsoftTeams/storage'), 'assertReady', async () => {});
@@ -140,24 +142,20 @@ test('offline webhook preview produces the exact envelope without any network or
   assert.ok(body.webhookPayload.attachments[0].content.body[0].text.startsWith('[TEST]')); assert.ok(!JSON.stringify(body).includes('sig='));
   await assert.rejects(main(['--scenario', 'webhook', '--output', output]), /EEXIST/); assert.equal(global.fetch.mock.callCount(), 0);
 });
-test('Sales report includes only active direct Sales members whose primary Team matches, excluding Operations and automatic leadership', async t => {
+test('Sales selection uses the department fallback without requiring a Sales Team document', async t => {
   const Team = require('../src/models/Team'), User = require('../src/models/User');
-  t.mock.method(Team, 'find', () => query([{ members: ['sales-user', 'ops-user', 'inactive-user'], manager: 'manager', operationHead: 'ops-head' }]));
-  const users = [{ _id: 'sales-user', teamId: scope.crmTeamIds[0], isActive: true },
-    { _id: 'ops-user', teamId: 'ops-team', isActive: true }, { _id: 'inactive-user', teamId: scope.crmTeamIds[0], isActive: false },
-    { _id: 'manager', teamId: scope.crmTeamIds[0], isActive: true }];
-  t.mock.method(User, 'find', filter => {
-    assert.deepEqual(filter._id.$in, ['sales-user','ops-user','inactive-user']);
-    assert.deepEqual(filter.teamId.$in, scope.crmTeamIds);
-    return query(users.filter(user => filter._id.$in.includes(user._id) && filter.teamId.$in.includes(user.teamId) && user.isActive !== false));
-  });
-  const result = await require('../src/services/microsoftTeams/reports').members({ ...department, membershipPolicy: 'sales-members-only' });
+  t.mock.method(Team, 'find', () => query([{ name: 'Team A', members: ['ops-user'] }]));
+  t.mock.method(User, 'find', () => query([
+    { _id: 'sales-user', team: 'Sales', role: 'sales', isActive: true },
+    { _id: 'ops-user', team: 'Sales', role: 'operation', roles: ['sales'], isActive: true },
+    { _id: 'inactive-user', team: 'Sales', role: 'sales', isActive: false }
+  ]));
+  const result = await require('../src/services/microsoftTeams/reports').members(department);
   assert.deepEqual(result.map(user => user._id), ['sales-user']);
 });
-test('pinned Sales Team ID rejects unverified, multiple or other department mappings', () => {
-  for (const [row, settings] of [[department, {}], [{ ...department, crmTeamIds: ['507f1f77bcf86cd799439099'] }, env],
-    [{ ...department, crmTeamIds: [...department.crmTeamIds, '507f1f77bcf86cd799439099'] }, env]]) {
-    assert.throws(() => webhook.validateDepartment(row, settings), /SALES_TEAM_MAPPING_NOT_VERIFIED/);
-  }
-  webhook.validateDepartment(department, env);
+test('Sales department mapping needs no Team ID and rejects a different department', () => {
+  webhook.validateDepartment({ ...department, crmTeamIds: [] }, { TEAMS_SALES_DEPARTMENT: 'Sales' });
+  webhook.validateDepartment(department, {}); // Legacy setting may remain but is no longer the selector.
+  assert.throws(() => webhook.validateDepartment({ ...department, key: 'operations' }, env));
+  assert.throws(() => webhook.validateDepartment(department, { TEAMS_SALES_DEPARTMENT: 'Operations' }));
 });

@@ -25,7 +25,8 @@ async function queueDocument(document, config) {
   const department = config.departments.find(row => row.key === document.department);
   if (document.shareQueuedAt) return document.shareState === 'queued';
   if (!enabled(config) || !document.shareRequested) return false;
-  const allowed = department?.enabled && department.documents && department.audienceReviewed && document.test === config.testMode &&
+  const salesAllowed = document.department !== 'sales' || await require('./salesDelivery').revalidate({ department: 'sales', kind: 'document', scope: document.scope, reference: id(document) });
+  const allowed = salesAllowed && department?.enabled && department.documents && department.audienceReviewed && document.test === config.testMode &&
     document.target?.teamId === department.teamsTeamId && document.target?.channelId === department.channelId &&
     Boolean(document.scope.consolidated) === Boolean(department.consolidated) &&
     JSON.stringify((document.scope.crmTeamIds || []).map(id).sort()) === JSON.stringify((department.crmTeamIds || []).map(id).sort());

@@ -26,6 +26,7 @@ function normalizeConfig(input, previous = {}, now = new Date()) {
     const key = String(row.key || '').trim();
     if (!/^[a-z][a-z0-9-]{1,39}$/.test(key) || keys.has(key)) throw fail('INVALID_DEPARTMENT_KEY');
     keys.add(key);
+    if (key === 'sales' && row.consolidated) throw fail('SALES_CANNOT_BE_CONSOLIDATED');
     const name = String(row.name || '').trim();
     if (!name || name.length > 80) throw fail('INVALID_DEPARTMENT_NAME');
     const crmTeamIds = [...new Set((row.crmTeamIds || []).map(String))];
@@ -33,9 +34,9 @@ function normalizeConfig(input, previous = {}, now = new Date()) {
     const teamsTeamId = String(row.teamsTeamId || '').trim(), channelId = String(row.channelId || '').trim();
     const reportTransport = row.reportTransport || 'flow';
     if (!['flow', 'webhook'].includes(reportTransport) || (reportTransport === 'webhook' && (key !== 'sales' || row.consolidated))) throw fail('WEBHOOK_SALES_REPORTS_ONLY');
-    const needsChannel = reportTransport !== 'webhook' || row.events === true || row.documents === true;
-    if (row.enabled && ((needsChannel && (!GUID.test(teamsTeamId) || !/^19:[A-Za-z0-9_.@:-]{5,220}$/.test(channelId))) || row.audienceReviewed !== true || (!row.consolidated && !crmTeamIds.length))) throw fail('REVIEW_DESTINATION_AND_DEPARTMENT_MEMBERSHIP');
-    if (row.enabled && reportTransport === 'webhook') { require('./webhook').settings(); require('./webhook').validateDepartment({ crmTeamIds }); }
+    const needsChannel = reportTransport !== 'webhook' || row.documents === true;
+    if (row.enabled && ((needsChannel && (!GUID.test(teamsTeamId) || !/^19:[A-Za-z0-9_.@:-]{5,220}$/.test(channelId))) || row.audienceReviewed !== true || (!row.consolidated && key !== 'sales' && !crmTeamIds.length))) throw fail('REVIEW_DESTINATION_AND_DEPARTMENT_MEMBERSHIP');
+    if (row.enabled && reportTransport === 'webhook') { require('./webhook').settings(); require('./webhook').validateDepartment({ key, crmTeamIds }); }
     const old = (previous.departments || []).find(value => value.key === key);
     return { key, name, crmTeamIds, teamsTeamId, channelId, reportTransport, consolidated: row.consolidated === true,
       enabled: row.enabled === true, audienceReviewed: row.audienceReviewed === true, dailyReport: row.dailyReport !== false,
