@@ -13,7 +13,7 @@ test('browser hides secondary-role tabs, redirects wrong URLs, hides generic Man
   ` }, bundle: true, write: false, format: 'iife', loader: { '.css': 'empty' }, plugins: [{ name: 'isolated-fixtures', setup(build) {
     build.onResolve({ filter: /services\/api$/ }, () => ({ path: 'api', namespace: 'fixture' }));
     build.onResolve({ filter: /AnnouncementGate$|BrandLoader$/ }, args => ({ path: args.path.endsWith('AnnouncementGate') ? 'gate' : 'loader', namespace: 'fixture' }));
-    build.onLoad({ filter: /.*/, namespace: 'fixture' }, args => ({ loader: 'jsx', contents: args.path === 'api' ? `
+    build.onLoad({ filter: /.*/, namespace: 'fixture' }, args => ({ loader: 'jsx', resolveDir: path.resolve(__dirname, '../../frontend'), contents: args.path === 'api' ? `
       export const hasStoredAuthToken=()=>true; export const clearStoredSession=()=>{}; export const storeSessionUser=user=>localStorage.setItem('user',JSON.stringify(user));
       export default {get:async url=>({data:url==='/auth/me'?{user:window.serverUser}:{ok:true,count:0}})};
     ` : args.path === 'gate' ? `export default function Gate({children}){return children}` : `import React from 'react';export default function Loader(){return <span>Checking access</span>}` }));
